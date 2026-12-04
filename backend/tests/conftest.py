@@ -39,7 +39,6 @@ def db_session() -> Generator[Session, None, None]:
 @pytest.fixture()
 def client(db_session: Session) -> Generator[TestClient, None, None]:
     cache_service.set_client_for_testing(None)
-    cache_service._memory_rate_limits.clear()
     app = create_app()
 
     def _override_get_db() -> Generator[Session, None, None]:
