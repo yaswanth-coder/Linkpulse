@@ -28,17 +28,12 @@ _KNOWN_REFERRER_DOMAINS = (
     ("l.instagram.com", "Instagram"),
     ("facebook.com", "Facebook"),
     ("fb.com", "Facebook"),
+    ("fb.me", "Facebook"),
     ("l.facebook.com", "Facebook"),
     ("linkedin.com", "LinkedIn"),
     ("lnkd.in", "LinkedIn"),
     ("whatsapp.com", "WhatsApp"),
     ("wa.me", "WhatsApp"),
-    ("twitter.com", "X / Twitter"),
-    ("t.co", "X / Twitter"),
-    ("x.com", "X / Twitter"),
-    ("youtube.com", "YouTube"),
-    ("youtu.be", "YouTube"),
-    ("github.com", "GitHub"),
 )
 
 
@@ -51,7 +46,7 @@ class LinkInvalidPasswordError(Exception):
 
 
 def normalize_referrer(raw_referrer: Optional[str]) -> str:
-    """Normalize HTTP Referer header into a human-friendly traffic source."""
+    """Normalize HTTP Referer header into Google, Instagram, Facebook, LinkedIn, WhatsApp, Direct, or Other."""
     if not raw_referrer or not raw_referrer.strip():
         return "Direct"
 
@@ -64,9 +59,7 @@ def normalize_referrer(raw_referrer: Optional[str]) -> str:
         if pattern in host:
             return label
 
-    if host.startswith("www."):
-        host = host[4:]
-    return host[:200] or "Direct"
+    return "Other"
 
 
 def _compute_cache_ttl(expires_at_iso: Optional[str]) -> int:

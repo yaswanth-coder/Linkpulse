@@ -1,11 +1,44 @@
-"""Analytics calculations, CSV export, dashboard overview, and ownership tests."""
+"""Analytics SQL aggregation, streamed CSV export, date ranges, UA/GeoIP/referrer, and ownership tests."""
+
+import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
+from app.models.click_event import ClickEvent
+from app.services.redirect_service import normalize_referrer
+from app.utils.geo import lookup_geo
+from app.utils.user_agent import parse_user_agent_header
 from tests.conftest import register_and_login
 
 
-def test_analytics_endpoints_and_ownership(client: TestClient):
+def test_user_agent_geo_and_referrer_helpers():
+    assert normalize_referrer(None) == "Direct"
+    assert normalize_referrer("https://www.google.com/search?q=linkpulse") == "Google"
+    assert normalize_referrer("https://l.instagram.com/") == "Instagram"
+    assert normalize_referrer("https://m.facebook.com/post") == "Facebook"
+    assert normalize_referrer("https://www.linkedin.com/feed/") == "LinkedIn"
+    assert normalize_referrer("https://wa.me/12345") == "WhatsApp"
+    assert normalize_referrer("https://news.ycombinator.com/") == "Other"
+
+    mobile_ua = parse_user_agent_header(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1"
+    )
+    assert mobile_ua.device_type == "Mobile"
+    assert mobile_ua.is_bot is False
+
+    bot_ua = parse_user_agent_header("Googlebot/2.1 (+http://www.google.com/bot.html)")
+    assert bot_ua.is_bot is True
+
+    # Local/private IP and missing GeoIP DB gracefully return Unknown
+    assert lookup_geo("127.0.0.1") == ("Unknown", "Unknown")
+    assert lookup_geo("8.8.8.8") == ("Unknown", "Unknown")
+
+
+def test_seeded_analytics_calculations_endpoints_and_streamed_export(
+    client: TestClient, db_session: Session
+):
     alice = register_and_login(client, email="analytics_alice@example.com")
     bob = register_and_login(client, email="analytics_bob@example.com")
 
@@ -20,49 +53,142 @@ def test_analytics_endpoints_and_ownership(client: TestClient):
         },
         headers=alice["headers"],
     ).json()
-    code = created["short_code"]
-    url_id = created["id"]
+    url_id = uuid.UUID(created["id"])
 
-    # Simulate human click and bot click
-    client.get(
-        f"/{code}",
-        headers={
-            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1",
-            "Referer": "https://www.linkedin.com/feed/",
-        },
-        follow_redirects=False,
-    )
-    client.get(
-        f"/{code}",
-        headers={"User-Agent": "Googlebot/2.1 (+http://www.google.com/bot.html)"},
-        follow_redirects=False,
-    )
+    now = datetime.now(timezone.utc)
+    seeded = [
+        # Within 24h: 2 clicks (same visitor hash -> 1 unique, 1 human)
+        ClickEvent(
+            short_url_id=url_id,
+            clicked_at=now - timedelta(hours=2),
+            country="United States",
+            city="New York",
+            device_type="Desktop",
+            browser="Chrome",
+            operating_system="Windows",
+            referrer="Google",
+            visitor_hash="v1",
+            is_bot=False,
+        ),
+        ClickEvent(
+            short_url_id=url_id,
+            clicked_at=now - timedelta(hours=2),
+            country="United States",
+            city="New York",
+            device_type="Desktop",
+            browser="Chrome",
+            operating_system="Windows",
+            referrer="Google",
+            visitor_hash="v1",
+            is_bot=False,
+        ),
+        # Within 7d (3 days ago): Mobile + Instagram + India + distinct visitor v2
+        ClickEvent(
+            short_url_id=url_id,
+            clicked_at=now - timedelta(days=3),
+            country="India",
+            city="Hyderabad",
+            device_type="Mobile",
+            browser="Safari",
+            operating_system="iOS",
+            referrer="Instagram",
+            visitor_hash="v2",
+            is_bot=False,
+        ),
+        # Within 30d (20 days ago): Bot click + LinkedIn + Unknown country
+        ClickEvent(
+            short_url_id=url_id,
+            clicked_at=now - timedelta(days=20),
+            country="Unknown",
+            city="Unknown",
+            device_type="Unknown",
+            browser="Unknown",
+            operating_system="Unknown",
+            referrer="LinkedIn",
+            visitor_hash="v3",
+            is_bot=True,
+        ),
+        # Within 90d (60 days ago): Direct + Tablet + Firefox
+        ClickEvent(
+            short_url_id=url_id,
+            clicked_at=now - timedelta(days=60),
+            country="Germany",
+            city="Berlin",
+            device_type="Tablet",
+            browser="Firefox",
+            operating_system="Android",
+            referrer="Direct",
+            visitor_hash="v4",
+            is_bot=False,
+        ),
+    ]
+    db_session.add_all(seeded)
+    db_session.commit()
 
-    summary = client.get(f"/api/v1/urls/{url_id}/analytics?period=7d", headers=alice["headers"])
+    # Full summary (all 5 clicks: 4 human, 1 bot, 4 unique visitors)
+    summary = client.get(f"/api/v1/urls/{url_id}/analytics", headers=alice["headers"])
     assert summary.status_code == 200
     data = summary.json()
-    assert data["total_clicks"] == 2
-    assert data["human_clicks"] == 1
+    assert data["total_clicks"] == 5
+    assert data["human_clicks"] == 4
     assert data["bot_clicks"] == 1
-    assert data["estimated_unique_visitors"] >= 1
+    assert data["estimated_unique_visitors"] == 4
     assert len(data["hourly"]) == 24
-    assert any(item["name"] == "LinkedIn" for item in data["referrers"])
+    assert sum(h["clicks"] for h in data["hourly"]) == 5
 
+    # Range filter checks
+    assert client.get(f"/api/v1/urls/{url_id}/analytics?period=24h", headers=alice["headers"]).json()["total_clicks"] == 2
+    assert client.get(f"/api/v1/urls/{url_id}/analytics?period=7d", headers=alice["headers"]).json()["total_clicks"] == 3
+    assert client.get(f"/api/v1/urls/{url_id}/analytics?period=30d", headers=alice["headers"]).json()["total_clicks"] == 4
+    assert client.get(f"/api/v1/urls/{url_id}/analytics?period=90d", headers=alice["headers"]).json()["total_clicks"] == 5
+
+    # Custom date range (captures only the 3-day-old click)
+    custom_start = (now - timedelta(days=5)).isoformat()
+    custom_end = (now - timedelta(days=1)).isoformat()
+    custom = client.get(
+        f"/api/v1/urls/{url_id}/analytics",
+        params={"start_date": custom_start, "end_date": custom_end},
+        headers=alice["headers"],
+    )
+    assert custom.status_code == 200
+    assert custom.json()["total_clicks"] == 1
+
+    # Invalid custom range -> 422
+    bad_custom = client.get(
+        f"/api/v1/urls/{url_id}/analytics",
+        params={"start_date": custom_end, "end_date": custom_start},
+        headers=alice["headers"],
+    )
+    assert bad_custom.status_code == 422
+
+    # Dedicated sub-endpoints
+    daily = client.get(f"/api/v1/urls/{url_id}/analytics/daily", headers=alice["headers"])
+    assert daily.status_code == 200
+    assert sum(item["clicks"] for item in daily.json()) == 5
+
+    hourly = client.get(f"/api/v1/urls/{url_id}/analytics/hourly", headers=alice["headers"])
+    assert hourly.status_code == 200
+    assert len(hourly.json()) == 24
+
+    devices = client.get(f"/api/v1/urls/{url_id}/analytics/devices", headers=alice["headers"]).json()
+    assert {d["name"]: d["clicks"] for d in devices} == {"Desktop": 2, "Mobile": 1, "Tablet": 1, "Unknown": 1}
+
+    browsers = client.get(f"/api/v1/urls/{url_id}/analytics/browsers", headers=alice["headers"]).json()
+    assert {b["name"]: b["clicks"] for b in browsers}["Chrome"] == 2
+
+    referrers = client.get(f"/api/v1/urls/{url_id}/analytics/referrers", headers=alice["headers"]).json()
+    assert {r["name"]: r["clicks"] for r in referrers}["Google"] == 2
+
+    countries = client.get(f"/api/v1/urls/{url_id}/analytics/countries", headers=alice["headers"]).json()
+    assert {c["name"]: c["clicks"] for c in countries}["United States"] == 2
+
+    # Streamed CSV export
     export_resp = client.get(f"/api/v1/urls/{url_id}/analytics/export", headers=alice["headers"])
     assert export_resp.status_code == 200
     assert "text/csv" in export_resp.headers["content-type"]
-    assert "LinkedIn" in export_resp.text
+    lines = [line for line in export_resp.text.strip().splitlines() if line]
+    assert len(lines) == 6  # header + 5 seeded rows
 
-    dash = client.get("/api/v1/urls/dashboard", headers=alice["headers"])
-    assert dash.status_code == 200
-    assert dash.json()["total_links"] == 1
-    assert dash.json()["total_clicks"] == 2
-
-    campaigns = client.get("/api/v1/urls/campaigns", headers=alice["headers"])
-    assert campaigns.status_code == 200
-    assert len(campaigns.json()) == 1
-    assert campaigns.json()[0]["utm_campaign"] == "spring_2026"
-
-    # Ownership enforcement: Bob cannot view Alice's analytics (404, not 403)
-    bob_analytics = client.get(f"/api/v1/urls/{url_id}/analytics", headers=bob["headers"])
-    assert bob_analytics.status_code == 404
+    # Ownership enforcement: Bob cannot view Alice's analytics (404)
+    assert client.get(f"/api/v1/urls/{url_id}/analytics", headers=bob["headers"]).status_code == 404
+    assert client.get(f"/api/v1/urls/{url_id}/analytics/export", headers=bob["headers"]).status_code == 404
