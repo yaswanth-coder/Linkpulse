@@ -22,8 +22,7 @@ from app.schemas.url import (
     UrlUpdateRequest,
 )
 from app.services.analytics_service import AnalyticsService
-from app.services.qr_service import generate_qr_code
-from app.services.url_service import UrlService, build_short_url_string, to_url_response
+from app.services.url_service import UrlService, to_url_response
 
 router = APIRouter(prefix="/api/v1", tags=["URLs"])
 
@@ -153,17 +152,7 @@ def generate_url_qr(
     db: Session = Depends(get_db),
 ):
     """Generate a PNG or SVG QR code containing the actual short URL."""
-    req = payload or QrCodeRequest()
-    service = UrlService(db)
-    record = service.get_owned_url(url_id, current_user)
-    full_short_url = build_short_url_string(record.short_code)
-    content_type, data = generate_qr_code(full_short_url, fmt=req.format, size=req.size)
-    return QrCodeResponse(
-        short_url=full_short_url,
-        format=req.format,
-        content_type=content_type,
-        data=data,
-    )
+    return UrlService(db).generate_qr(url_id, current_user, payload)
 
 
 @router.post("/urls/{url_id}/report", response_model=AbuseReportResponse, status_code=status.HTTP_201_CREATED)

@@ -16,12 +16,15 @@ from app.repositories.url_repository import UrlRepository
 from app.schemas.url import (
     AbuseReportCreateRequest,
     PaginatedUrlsResponse,
+    QrCodeRequest,
+    QrCodeResponse,
     UrlCreateRequest,
     UrlResponse,
     UrlUpdateRequest,
 )
 from app.services import shortcode_service
 from app.services.cache_service import cache_service
+from app.services.qr_service import generate_qr_code
 from app.utils.security import hash_password
 from app.utils.url_validator import (
     UrlValidationError,
@@ -207,12 +210,20 @@ class UrlService:
         page: int = 1,
         page_size: int = 10,
     ) -> PaginatedUrlsResponse:
+        created_from_utc = _ensure_utc(created_from)
+        created_to_utc = _ensure_utc(created_to)
+        if created_from_utc and created_to_utc and created_from_utc > created_to_utc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="created_from must be earlier than or equal to created_to.",
+            )
+
         items, total = self.repo.list_user_urls(
             user_id=current_user.id,
             search=search,
             status=status_filter,
-            created_from=_ensure_utc(created_from),
-            created_to=_ensure_utc(created_to),
+            created_from=created_from_utc,
+            created_to=created_to_utc,
             sort_by=sort_by,
             sort_order=sort_order,
             page=page,
@@ -309,6 +320,20 @@ class UrlService:
         short_code = short_url.short_code
         self.repo.delete(short_url)
         cache_service.invalidate_url(short_code)
+
+    def generate_qr(
+        self, url_id: uuid.UUID, current_user: User, payload: Optional[QrCodeRequest] = None
+    ) -> QrCodeResponse:
+        req = payload or QrCodeRequest()
+        record = self.get_owned_url(url_id, current_user)
+        full_short_url = build_short_url_string(record.short_code)
+        content_type, data = generate_qr_code(full_short_url, fmt=req.format, size=req.size)
+        return QrCodeResponse(
+            short_url=full_short_url,
+            format=req.format,
+            content_type=content_type,
+            data=data,
+        )
 
     def report_abuse(
         self,
