@@ -1,0 +1,11 @@
+.env
+__pycache__/
+.venv/
+node_modules/
+.next/
+*.pyc
+.pytest_cache/
+*.mmdb
+.DS_Store
+dist/
+coverage/

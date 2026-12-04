@@ -1,0 +1,1 @@
+"""Authentication Pydantic schemas."""

@@ -1,0 +1,1 @@
+"""Short URL ORM model."""

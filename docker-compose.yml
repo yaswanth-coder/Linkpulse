@@ -1,0 +1,9 @@
+services:
+  backend:
+    build: ./backend
+  frontend:
+    build: ./frontend
+  postgres:
+    image: postgres:16-alpine
+  redis:
+    image: redis:7-alpine

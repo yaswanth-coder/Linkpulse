@@ -1,0 +1,1 @@
+"""Short code generation service."""
