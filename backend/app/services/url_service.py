@@ -191,13 +191,8 @@ class UrlService:
 
     def get_owned_url(self, url_id: uuid.UUID, current_user: User) -> ShortUrl:
         short_url = self.repo.get_by_id(url_id)
-        if short_url is None:
+        if short_url is None or (short_url.user_id != current_user.id and current_user.role != "admin"):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Short URL not found.")
-        if short_url.user_id != current_user.id and current_user.role != "admin":
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You do not have permission to access this link.",
-            )
         return short_url
 
     def list_user_urls(

@@ -107,7 +107,7 @@ def test_pagination_filtering_and_ownership_isolation(client: TestClient):
     assert list_resp.json()["total"] == 1
 
     bob_get = client.get(f"/api/v1/urls/{url_id}", headers=bob["headers"])
-    assert bob_get.status_code == 403
+    assert bob_get.status_code == 404
 
     bob_del = client.delete(f"/api/v1/urls/{url_id}", headers=bob["headers"])
-    assert bob_del.status_code == 403
+    assert bob_del.status_code == 404
