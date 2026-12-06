@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     RATE_LIMIT_REQUESTS_PER_MINUTE: int = 120
     AUTH_RATE_LIMIT_PER_MINUTE: int = 20
     TRUST_PROXY_HEADERS: bool = False
-    TRUSTED_PROXY_IPS: str = "127.0.0.1,::1"
+    TRUSTED_PROXY_IPS: str = "127.0.0.1,::1,172.16.0.0/12"
 
     @field_validator("SHORT_CODE_LENGTH")
     @classmethod
@@ -69,6 +69,9 @@ class Settings(BaseSettings):
         if self.APP_ENV.lower() == "production":
             if self.SECRET_KEY.startswith("change-me") or len(self.SECRET_KEY) < 32:
                 raise ValueError("Production SECRET_KEY must be a strong secret of at least 32 characters")
+            self.COOKIE_SECURE = True
+            if "TRUST_PROXY_HEADERS" not in self.model_fields_set:
+                self.TRUST_PROXY_HEADERS = True
         return self
 
     @property

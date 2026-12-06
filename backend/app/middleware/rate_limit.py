@@ -21,13 +21,32 @@ def _is_valid_ip(value: str) -> bool:
         return False
 
 
+def _ip_matches_trusted(ip_str: str, trusted_entries: set[str]) -> bool:
+    if not trusted_entries:
+        return True
+    if "*" in trusted_entries or ip_str in trusted_entries:
+        return True
+    try:
+        ip_obj = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    for entry in trusted_entries:
+        if "/" not in entry:
+            continue
+        try:
+            if ip_obj in ipaddress.ip_network(entry, strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def _is_trusted_proxy(request: Request) -> bool:
     direct_ip = request.client.host if request.client and request.client.host else "unknown"
     settings = get_settings()
     if not settings.TRUST_PROXY_HEADERS:
         return False
-    trusted_proxies = settings.trusted_proxy_ips_set
-    return not trusted_proxies or direct_ip in trusted_proxies
+    return _ip_matches_trusted(direct_ip, settings.trusted_proxy_ips_set)
 
 
 def get_trusted_geo_headers(request: Request) -> Optional[Dict[str, str]]:
@@ -62,7 +81,7 @@ def get_client_ip(request: Request) -> str:
     # Walk from rightmost (proxy-appended) to leftmost and pick first untrusted valid IP
     hops = [part.strip() for part in forwarded.split(",") if part.strip()]
     for hop in reversed(hops):
-        if _is_valid_ip(hop) and hop not in trusted_proxies:
+        if _is_valid_ip(hop) and not _ip_matches_trusted(hop, trusted_proxies):
             return hop
 
     return direct_ip
