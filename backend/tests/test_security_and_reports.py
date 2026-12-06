@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.models.short_url import AbuseReport
+from tests.conftest import register_and_login
 
 
 def test_security_headers_and_cors_policy(client: TestClient):
@@ -70,3 +71,30 @@ def test_abuse_report_endpoint_persists_report(client: TestClient, db_session: S
     body = ok.json()
     assert body["status"] == "pending"
     assert db_session.query(AbuseReport).count() == 1
+
+
+def test_csrf_protection_blocks_cross_site_cookie_mutations(client: TestClient):
+    register_and_login(client, email="csrf@example.com")
+
+    # Cross-site Origin on cookie-authenticated POST must be blocked (403)
+    bad_origin = client.post(
+        "/api/v1/urls",
+        json={"original_url": "https://example.com/csrf-test"},
+        headers={"Origin": "https://evil.example.com"},
+    )
+    assert bad_origin.status_code == 403
+
+    # Sec-Fetch-Site: cross-site must also be blocked (403)
+    cross_site = client.post(
+        "/api/v1/auth/logout",
+        headers={"Sec-Fetch-Site": "cross-site"},
+    )
+    assert cross_site.status_code == 403
+
+    # Trusted frontend origin is allowed
+    good_origin = client.post(
+        "/api/v1/urls",
+        json={"original_url": "https://example.com/csrf-ok"},
+        headers={"Origin": "http://localhost:3000"},
+    )
+    assert good_origin.status_code == 201
