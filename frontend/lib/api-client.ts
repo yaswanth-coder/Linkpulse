@@ -70,10 +70,10 @@ function redirectToLoginOnUnauthorized(): void {
   }
 }
 
-async function request<T>(
+async function authorizedFetch(
   path: string,
   options: RequestInit & { skipAuthRefresh?: boolean } = {}
-): Promise<T> {
+): Promise<Response> {
   const { skipAuthRefresh = false, headers, ...rest } = options;
   const token = getAccessToken();
 
@@ -85,7 +85,7 @@ async function request<T>(
     mergedHeaders.set("Authorization", `Bearer ${token}`);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  let response = await fetch(`${API_BASE_URL}${path}`, {
     ...rest,
     headers: mergedHeaders,
     credentials: "include",
@@ -95,22 +95,12 @@ async function request<T>(
     const newToken = await attemptTokenRefresh();
     if (newToken) {
       mergedHeaders.set("Authorization", `Bearer ${newToken}`);
-      const retryResp = await fetch(`${API_BASE_URL}${path}`, {
+      response = await fetch(`${API_BASE_URL}${path}`, {
         ...rest,
         headers: mergedHeaders,
         credentials: "include",
       });
-      if (retryResp.ok) {
-        if (retryResp.status === 204) return undefined as T;
-        return (await retryResp.json()) as T;
-      }
-      if (retryResp.status === 401) {
-        redirectToLoginOnUnauthorized();
-      }
-      const retryErr = await retryResp.json().catch(() => ({}));
-      throw new ApiError(retryErr.detail || "Request failed", retryResp.status, retryErr);
     }
-    redirectToLoginOnUnauthorized();
   }
 
   if (!response.ok) {
@@ -125,10 +115,17 @@ async function request<T>(
     throw new ApiError(message, response.status, errBody);
   }
 
+  return response;
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit & { skipAuthRefresh?: boolean } = {}
+): Promise<T> {
+  const response = await authorizedFetch(path, options);
   if (response.status === 204) {
     return undefined as T;
   }
-
   return (await response.json()) as T;
 }
 
@@ -304,16 +301,7 @@ export const apiClient = {
     if (params?.start_date) query.set("start_date", params.start_date);
     if (params?.end_date) query.set("end_date", params.end_date);
     const qs = query.toString();
-    const token = getAccessToken();
-    const headers: Record<string, string> = {};
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const resp = await fetch(`${API_BASE_URL}/api/v1/urls/${id}/analytics/export${qs ? `?${qs}` : ""}`, {
-      credentials: "include",
-      headers,
-    });
-    if (!resp.ok) {
-      throw new ApiError("Failed to export analytics CSV", resp.status);
-    }
+    const resp = await authorizedFetch(`/api/v1/urls/${id}/analytics/export${qs ? `?${qs}` : ""}`);
     const disposition = resp.headers.get("content-disposition") || "";
     const match = disposition.match(/filename="([^"]+)"/);
     const filename = match ? match[1] : `linkpulse-analytics-${id}.csv`;
