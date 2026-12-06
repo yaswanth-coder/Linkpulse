@@ -25,7 +25,7 @@ curl -f https://api.yourdomain.com/health
 ## Backend Deployment (Render or Railway)
 
 1. **Provision Managed Services**
-   - **Managed PostgreSQL 16**: copy the connection string and ensure the SQLAlchemy driver prefix is `postgresql+psycopg://...`.
+   - **Managed MySQL 8.0**: copy the connection string and ensure the SQLAlchemy driver prefix is `mysql+pymysql://...`.
    - **Managed Redis 7**: copy the `redis://` or `rediss://` connection URL.
 
 2. **Deploy Backend Web Service**
@@ -40,7 +40,7 @@ curl -f https://api.yourdomain.com/health
 3. **Required Production Environment Variables (Backend)**
    - `APP_ENV=production`
    - `SECRET_KEY=<32+ char cryptographically random secret>`
-   - `DATABASE_URL=postgresql+psycopg://<user>:<pass>@<host>:<port>/<db>`
+   - `DATABASE_URL=mysql+pymysql://<user>:<pass>@<host>:3306/<db>`
    - `REDIS_URL=redis://<host>:<port>/0`
    - `SHORT_DOMAIN=https://api.yourdomain.com` (or your custom short-link domain pointing at FastAPI)
    - `FRONTEND_URL=https://app.yourdomain.com`

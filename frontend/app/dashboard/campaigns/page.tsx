@@ -66,7 +66,7 @@ export default function CampaignsPage() {
             <Megaphone className="h-4 w-4 text-primary" />
             Campaign Comparison
           </CardTitle>
-          <CardDescription>Aggregated directly from PostgreSQL click events</CardDescription>
+          <CardDescription>Aggregated directly from MySQL click events</CardDescription>
         </CardHeader>
         <CardContent>
           {loading ? (

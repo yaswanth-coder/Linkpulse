@@ -10,19 +10,20 @@ jobs:
   backend-tests:
     runs-on: ubuntu-latest
     services:
-      postgres:
-        image: postgres:16-alpine
+      mysql:
+        image: mysql:8.0
         env:
-          POSTGRES_USER: user
-          POSTGRES_PASSWORD: password
-          POSTGRES_DB: linkpulse
+          MYSQL_ROOT_PASSWORD: rootpassword
+          MYSQL_USER: user
+          MYSQL_PASSWORD: password
+          MYSQL_DATABASE: linkpulse
         ports:
-          - "5432:5432"
+          - "3306:3306"
         options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -u root -prootpassword"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
       redis:
         image: redis:7-alpine
         ports:
@@ -36,7 +37,7 @@ jobs:
       run:
         working-directory: backend
     env:
-      DATABASE_URL: postgresql+psycopg://user:password@localhost:5432/linkpulse
+      DATABASE_URL: mysql+pymysql://user:password@127.0.0.1:3306/linkpulse
       REDIS_URL: redis://localhost:6379/0
       SECRET_KEY: ci-test-secret-key-at-least-32-chars
       SHORT_DOMAIN: http://localhost:8000

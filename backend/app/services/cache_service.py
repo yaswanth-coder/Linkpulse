@@ -21,8 +21,17 @@ class CacheService:
         settings = get_settings()
         self._redis_url = redis_url or settings.REDIS_URL
         self._client: Optional[redis.Redis] = None
+        self._is_testing_client: bool = False
+        self._cooldown_until: float = 0.0
+        self._cooldown_seconds: float = 5.0
+
+    def _record_failure(self) -> None:
+        if not self._is_testing_client:
+            self._cooldown_until = time.monotonic() + self._cooldown_seconds
 
     def _get_client(self) -> Optional[redis.Redis]:
+        if not self._is_testing_client and time.monotonic() < self._cooldown_until:
+            return None
         if self._client is None:
             try:
                 self._client = redis.Redis.from_url(
@@ -33,12 +42,16 @@ class CacheService:
                 )
             except Exception as exc:
                 logger.warning("Failed to initialize Redis client: %s", exc)
+                self._record_failure()
                 return None
         return self._client
 
     def set_client_for_testing(self, client: Optional[Any]) -> None:
         """Allow dependency injection or testing overrides."""
         self._client = client
+        self._is_testing_client = client is not None
+        if client is not None:
+            self._cooldown_until = 0.0
 
     def ping(self) -> bool:
         client = self._get_client()
@@ -48,6 +61,7 @@ class CacheService:
             return bool(client.ping())
         except RedisError as exc:
             logger.warning("Redis ping failed: %s", exc)
+            self._record_failure()
             return False
 
     @staticmethod
@@ -65,6 +79,8 @@ class CacheService:
             return json.loads(raw)
         except (RedisError, json.JSONDecodeError, Exception) as exc:
             logger.warning("Redis cache read error for %s: %s", short_code, exc)
+            if isinstance(exc, RedisError):
+                self._record_failure()
             return None
 
     def set_cached_url(
@@ -80,6 +96,8 @@ class CacheService:
             client.setex(self._url_key(short_code), ttl, json.dumps(payload))
         except (RedisError, TypeError, Exception) as exc:
             logger.warning("Redis cache write error for %s: %s", short_code, exc)
+            if isinstance(exc, RedisError):
+                self._record_failure()
 
     def invalidate_url(self, short_code: str) -> None:
         client = self._get_client()
@@ -89,6 +107,8 @@ class CacheService:
             client.delete(self._url_key(short_code))
         except (RedisError, Exception) as exc:
             logger.warning("Redis cache delete error for %s: %s", short_code, exc)
+            if isinstance(exc, RedisError):
+                self._record_failure()
 
     def check_sliding_window_rate_limit(
         self, key: str, limit: int, window_seconds: int = 60
@@ -134,6 +154,8 @@ class CacheService:
             return True, remaining, 0
         except (RedisError, Exception) as exc:
             logger.warning("Redis rate limit unavailable, skipping limit: %s", exc)
+            if isinstance(exc, RedisError):
+                self._record_failure()
             return True, limit, 0
 
 

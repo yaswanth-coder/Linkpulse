@@ -1,4 +1,4 @@
-"""Initial LinkPulse PostgreSQL schema.
+"""Initial LinkPulse MySQL schema.
 
 Revision ID: 0001_initial_schema
 Revises:
@@ -24,7 +24,7 @@ def upgrade() -> None:
         sa.Column("email", sa.String(length=255), nullable=False),
         sa.Column("password_hash", sa.String(length=255), nullable=False),
         sa.Column("role", sa.String(length=20), nullable=False, server_default="user"),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("true")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("default_expiration_days", sa.Integer(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
@@ -83,12 +83,12 @@ def upgrade() -> None:
         sa.Column("campaign_id", sa.Uuid(), nullable=True),
         sa.Column("original_url", sa.Text(), nullable=False),
         sa.Column("short_code", sa.String(length=64), nullable=False),
-        sa.Column("is_custom_alias", sa.Boolean(), nullable=False, server_default=sa.text("false")),
+        sa.Column("is_custom_alias", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("title", sa.String(length=200), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("true")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("click_count", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("password_hash", sa.String(length=255), nullable=True),
         sa.Column("utm_source", sa.String(length=100), nullable=True),
@@ -131,7 +131,7 @@ def upgrade() -> None:
         sa.Column("operating_system", sa.String(length=64), nullable=False),
         sa.Column("referrer", sa.Text(), nullable=False),
         sa.Column("visitor_hash", sa.String(length=128), nullable=False),
-        sa.Column("is_bot", sa.Boolean(), nullable=False, server_default=sa.text("false")),
+        sa.Column("is_bot", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("utm_source", sa.String(length=100), nullable=True),
         sa.Column("utm_medium", sa.String(length=100), nullable=True),
         sa.Column("utm_campaign", sa.String(length=100), nullable=True),

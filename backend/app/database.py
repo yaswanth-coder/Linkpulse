@@ -21,8 +21,10 @@ def _build_engine():
             connect_args={"check_same_thread": False},
             pool_pre_ping=True,
         )
+    connect_args = {"charset": "utf8mb4"} if url.startswith("mysql") else {}
     return create_engine(
         url,
+        connect_args=connect_args,
         pool_pre_ping=True,
         pool_size=10,
         max_overflow=20,

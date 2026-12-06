@@ -18,6 +18,7 @@ def test_health_check_ok_and_no_sensitive_details(client: TestClient):
     assert "password" not in serialized
     assert "secret_key" not in serialized
     assert "postgresql" not in serialized
+    assert "mysql" not in serialized
 
 
 def test_health_check_degraded_when_database_unavailable():

@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
 
-    DATABASE_URL: str = "postgresql+psycopg://user:password@localhost:5432/linkpulse"
+    DATABASE_URL: str = "mysql+pymysql://user:password@localhost:3306/linkpulse"
     REDIS_URL: str = "redis://localhost:6379/0"
 
     SECRET_KEY: str = "change-me-in-production-at-least-32-chars"

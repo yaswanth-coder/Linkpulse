@@ -1,5 +1,6 @@
 """Link management CRUD, pagination boundaries, filtering, sorting, and QR code tests."""
 
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
@@ -67,7 +68,7 @@ def test_list_urls_search_status_and_date_filters(client: TestClient, db_session
     ).json()
 
     client.post(f"/api/v1/urls/{disabled_link['id']}/disable", headers=auth["headers"])
-    exp_row = db_session.query(ShortUrl).filter(ShortUrl.id == expired_link["id"]).first()
+    exp_row = db_session.query(ShortUrl).filter(ShortUrl.id == uuid.UUID(expired_link["id"])).first()
     assert exp_row is not None
     exp_row.expires_at = datetime.now(timezone.utc) - timedelta(days=1)
     db_session.commit()

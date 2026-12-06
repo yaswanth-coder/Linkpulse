@@ -2,14 +2,14 @@
 
 ## Overview
 
-LinkPulse is a full-stack URL shortening and link analytics SaaS platform built with **Next.js 15**, **TypeScript**, **FastAPI**, **PostgreSQL**, and **Redis**. Users can shorten URLs, manage custom aliases, configure expiration dates and password protection, generate PNG/SVG QR codes, track UTM campaigns, and analyze visitor traffic with SQL-aggregated analytics and streamed CSV exports.
+LinkPulse is a full-stack URL shortening and link analytics SaaS platform built with **Next.js 15**, **TypeScript**, **FastAPI**, **MySQL**, and **Redis**. Users can shorten URLs, manage custom aliases, configure expiration dates and password protection, generate PNG/SVG QR codes, track UTM campaigns, and analyze visitor traffic with SQL-aggregated analytics and streamed CSV exports.
 
 ## Features
 
-- **URL Shortening Engine**: Cryptographic 7-character Base62 short codes (`secrets`), PostgreSQL uniqueness constraint with up to 5 collision retries, 3–32 character custom aliases, reserved-route blocking, and strict `http`/`https` validation (`urllib.parse`) rejecting `SHORT_DOMAIN` loops.
-- **Redirect System (`GET /{short_code}`)**: Cache-aside Redis lookup (`link:{code}`) with PostgreSQL fallback, HTTP 302 temporary redirects, active/disabled checks (`403`), UTC expiration checks (`410`), optional Argon2 password protection (`401` + branded prompt), and non-blocking `BackgroundTasks` click recording.
+- **URL Shortening Engine**: Cryptographic 7-character Base62 short codes (`secrets`), MySQL uniqueness constraint with up to 5 collision retries, 3–32 character custom aliases, reserved-route blocking, and strict `http`/`https` validation (`urllib.parse`) rejecting `SHORT_DOMAIN` loops.
+- **Redirect System (`GET /{short_code}`)**: Cache-aside Redis lookup (`link:{code}`) with MySQL fallback, HTTP 302 temporary redirects, active/disabled checks (`403`), UTC expiration checks (`410`), optional Argon2 password protection (`401` + branded prompt), and non-blocking `BackgroundTasks` click recording.
 - **Authentication & Security**: Argon2 password hashing (`argon2-cffi`), JWT access tokens (`PyJWT`) + rotating refresh tokens in `HttpOnly`, `SameSite=Lax` cookies, API keys (`X-API-Key`), Redis sliding-window rate limiting (fail-open if Redis is unavailable), strict CORS, HTTP security headers, and `404` ownership isolation.
-- **Advanced Analytics**: SQL-aggregated total clicks, human vs bot counts, privacy-preserving daily visitor hash estimates (raw IPs are never stored), daily (`date_trunc`) and hourly traffic, device/browser/OS/referrer/country/city breakdowns, UTM campaign comparison, and streamed CSV export.
+- **Advanced Analytics**: SQL-aggregated total clicks, human vs bot counts, privacy-preserving daily visitor hash estimates (raw IPs are never stored), daily (`DATE()`) and hourly traffic, device/browser/OS/referrer/country/city breakdowns, UTM campaign comparison, and streamed CSV export.
 - **QR Code Generation**: Downloadable PNG and SVG QR codes encoding the live short URL.
 - **Abuse Reporting & Admin Moderation**: Public abuse reporting (`POST /api/v1/reports`) and role-protected admin endpoints (`/api/v1/admin/*`).
 
@@ -17,7 +17,7 @@ LinkPulse is a full-stack URL shortening and link analytics SaaS platform built 
 
 - **Frontend**: Next.js 15 (App Router), React 18, TypeScript, Tailwind CSS, shadcn/ui primitives, Lucide Icons, Recharts, React Hook Form, Zod, Vitest + React Testing Library
 - **Backend**: Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.x, Alembic, Gunicorn + Uvicorn workers, PyJWT, Argon2-cffi, `qrcode`, `user-agents`, `geoip2`, Pytest, Locust
-- **Data & Caching**: PostgreSQL 16, Redis 7
+- **Data & Caching**: MySQL 8.0, Redis 7
 - **Infra & CI**: Docker Compose, GitHub Actions
 
 ## Architecture
@@ -28,7 +28,7 @@ flowchart LR
     Browser -->|"GET /{code} Redirect"| Backend["FastAPI + Gunicorn (:8000)"]
     Frontend -->|"REST API + HttpOnly Cookies"| Backend
     Backend -->|"Cache-Aside & Sliding Window"| Redis["Redis 7 (:6379)"]
-    Backend -->|"SQLAlchemy 2.x / Alembic"| Postgres["PostgreSQL 16 (:5432)"]
+    Backend -->|"SQLAlchemy 2.x / Alembic"| MySQL["MySQL 8.0 (:3306)"]
 ```
 
 See [docs/architecture.md](docs/architecture.md) for module layering (`router -> service -> repository -> model`).
@@ -37,7 +37,7 @@ See [docs/architecture.md](docs/architecture.md) for module layering (`router ->
 
 ```
 linkpulse/
-├── .github/workflows/ci.yml  # GitHub Actions CI (Postgres + Redis + Frontend checks)
+├── .github/workflows/ci.yml  # GitHub Actions CI (MySQL + Redis + Frontend checks)
 ├── backend/
 │   ├── alembic/              # Database migrations
 │   ├── app/
@@ -95,7 +95,7 @@ linkpulse/
 | Variable | Description | Default / Example |
 | --- | --- | --- |
 | `APP_ENV` | `development` or `production` | `development` |
-| `DATABASE_URL` | PostgreSQL connection string | `postgresql+psycopg://user:password@localhost:5432/linkpulse` |
+| `DATABASE_URL` | MySQL connection string | `mysql+pymysql://user:password@localhost:3306/linkpulse` |
 | `REDIS_URL` | Redis connection URL | `redis://localhost:6379/0` |
 | `SECRET_KEY` | Signing secret for JWT and visitor hashes (32+ chars in prod) | `change-me` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | JWT access token TTL in minutes | `30` |
@@ -114,10 +114,10 @@ linkpulse/
 
 ## Database Setup
 
-Start PostgreSQL and Redis via Docker:
+Start MySQL and Redis via Docker:
 
 ```bash
-docker compose up -d postgres redis
+docker compose up -d mysql redis
 ```
 
 ## Migrations
@@ -199,7 +199,7 @@ Production backend startup command:
 alembic upgrade head && gunicorn app.main:app -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --access-logfile -
 ```
 
-See [docs/deployment.md](docs/deployment.md) for full step-by-step instructions covering **Render / Railway** (backend, managed PostgreSQL, managed Redis) and **Vercel** (Next.js frontend).
+See [docs/deployment.md](docs/deployment.md) for full step-by-step instructions covering **Render / Railway** (backend, managed MySQL, managed Redis) and **Vercel** (Next.js frontend).
 
 ## Screenshots
 

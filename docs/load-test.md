@@ -6,7 +6,7 @@
 
 ## How to Run
 
-1. Start the full LinkPulse stack (PostgreSQL, Redis, FastAPI backend):
+1. Start the full LinkPulse stack (MySQL, Redis, FastAPI backend):
    ```bash
    docker compose up -d --build
    ```

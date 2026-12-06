@@ -40,9 +40,16 @@ def db_session() -> Generator[Session, None, None]:
 def client(db_session: Session) -> Generator[TestClient, None, None]:
     cache_service.set_client_for_testing(None)
     app = create_app()
+    testing_session_local = sessionmaker(
+        autocommit=False, autoflush=False, bind=db_session.get_bind()
+    )
 
     def _override_get_db() -> Generator[Session, None, None]:
-        yield db_session
+        session = testing_session_local()
+        try:
+            yield session
+        finally:
+            session.close()
 
     app.dependency_overrides[get_db] = _override_get_db
     with TestClient(app) as test_client:

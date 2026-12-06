@@ -99,8 +99,8 @@ class ClickRepository:
     ) -> List[Tuple[str, int, int, int]]:
         if user_id is None and not url_ids:
             return []
-        dialect_name = self.db.bind.dialect.name if self.db.bind is not None else "postgresql"
-        if dialect_name == "sqlite":
+        dialect_name = self.db.bind.dialect.name if self.db.bind is not None else "mysql"
+        if dialect_name in {"sqlite", "mysql"}:
             date_expr = func.date(ClickEvent.clicked_at)
         else:
             date_expr = func.date(func.date_trunc("day", ClickEvent.clicked_at))
@@ -129,7 +129,7 @@ class ClickRepository:
     ) -> Dict[int, int]:
         if not url_ids:
             return {}
-        dialect_name = self.db.bind.dialect.name if self.db.bind is not None else "postgresql"
+        dialect_name = self.db.bind.dialect.name if self.db.bind is not None else "mysql"
         if dialect_name == "sqlite":
             hour_expr = func.cast(func.strftime("%H", ClickEvent.clicked_at), type_=ClickEvent.id.type)
         else:

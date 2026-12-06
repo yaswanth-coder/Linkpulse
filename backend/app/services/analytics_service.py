@@ -207,9 +207,14 @@ class AnalyticsService:
             buf.truncate(0)
 
             for ev in self.click_repo.iter_clicks_for_export(short_url.id, start_at, end_at):
+                clicked_utc = (
+                    ev.clicked_at.replace(tzinfo=timezone.utc)
+                    if ev.clicked_at.tzinfo is None
+                    else ev.clicked_at.astimezone(timezone.utc)
+                )
                 writer.writerow(
                     [
-                        _csv_safe(ev.clicked_at.isoformat()),
+                        _csv_safe(clicked_utc.isoformat()),
                         _csv_safe(ev.country),
                         _csv_safe(ev.city),
                         _csv_safe(ev.device_type),
