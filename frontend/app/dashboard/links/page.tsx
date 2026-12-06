@@ -6,7 +6,6 @@ import {
   BarChart2,
   Check,
   Copy,
-  Download,
   Edit3,
   ExternalLink,
   Lock,
@@ -18,12 +17,11 @@ import {
 } from "lucide-react";
 import { apiClient, ApiError } from "@/lib/api-client";
 import { formatLocalDate, formatNumber, truncateUrl } from "@/lib/utils";
+import { DeleteLinkModal, EditLinkModal, QrCodeModal } from "@/components/links/link-modals";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Modal } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import type { PaginatedUrls, QrCodeData, ShortUrl } from "@/types";
@@ -49,14 +47,6 @@ export default function MyLinksPage() {
     qr: null,
   });
   const [editLink, setEditLink] = useState<ShortUrl | null>(null);
-  const [editTitle, setEditTitle] = useState("");
-  const [editUrl, setEditUrl] = useState("");
-  const [editAlias, setEditAlias] = useState("");
-  const [editPassword, setEditPassword] = useState("");
-  const [clearPassword, setClearPassword] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
-  const [savingEdit, setSavingEdit] = useState(false);
-
   const [deleteTarget, setDeleteTarget] = useState<ShortUrl | null>(null);
 
   const fetchLinks = useCallback(async () => {
@@ -66,8 +56,8 @@ export default function MyLinksPage() {
       const res = await apiClient.listUrls({
         search: search || undefined,
         status: statusFilter || undefined,
-        created_from: createdFrom ? new Date(createdFrom).toISOString() : undefined,
-        created_to: createdTo ? new Date(`${createdTo}T23:59:59`).toISOString() : undefined,
+        created_from: createdFrom ? new Date(`${createdFrom}T00:00:00`).toISOString() : undefined,
+        created_to: createdTo ? new Date(`${createdTo}T23:59:59.999`).toISOString() : undefined,
         sort_by: sortBy,
         sort_order: sortOrder,
         page,
@@ -121,58 +111,6 @@ export default function MyLinksPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to generate QR code.");
       setQrModal({ open: false, link: null, qr: null });
-    }
-  };
-
-  const downloadQr = () => {
-    if (!qrModal.qr || !qrModal.link) return;
-    const a = document.createElement("a");
-    let objectUrl: string | null = null;
-    if (qrModal.qr.format === "svg") {
-      const blob = new Blob([qrModal.qr.data], { type: "image/svg+xml" });
-      objectUrl = URL.createObjectURL(blob);
-      a.href = objectUrl;
-      a.download = `${qrModal.link.short_code}-qr.svg`;
-    } else {
-      a.href = qrModal.qr.data;
-      a.download = `${qrModal.link.short_code}-qr.png`;
-    }
-    a.click();
-    if (objectUrl) {
-      URL.revokeObjectURL(objectUrl);
-    }
-  };
-
-  const openEditModal = (link: ShortUrl) => {
-    setEditLink(link);
-    setEditTitle(link.title || "");
-    setEditUrl(link.original_url);
-    setEditAlias(link.short_code);
-    setEditPassword("");
-    setClearPassword(false);
-    setEditError(null);
-  };
-
-  const handleSaveEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editLink) return;
-    setSavingEdit(true);
-    setEditError(null);
-    try {
-      await apiClient.updateUrl(editLink.id, {
-        title: editTitle,
-        original_url: editUrl,
-        custom_alias: editAlias !== editLink.short_code ? editAlias : undefined,
-        password: editPassword.trim() ? editPassword : undefined,
-        clear_password: clearPassword,
-      });
-      setEditLink(null);
-      toast({ title: "Link updated", variant: "success" });
-      await fetchLinks();
-    } catch (err) {
-      setEditError(err instanceof ApiError ? err.message : "Failed to update link.");
-    } finally {
-      setSavingEdit(false);
     }
   };
 
@@ -388,7 +326,7 @@ export default function MyLinksPage() {
                             size="icon"
                             title="Edit link"
                             aria-label="Edit link"
-                            onClick={() => openEditModal(link)}
+                            onClick={() => setEditLink(link)}
                           >
                             <Edit3 className="h-4 w-4" />
                           </Button>
@@ -447,125 +385,29 @@ export default function MyLinksPage() {
         </div>
       )}
 
-      <Modal
+      <QrCodeModal
         open={qrModal.open}
+        link={qrModal.link}
+        qr={qrModal.qr}
         onClose={() => setQrModal({ open: false, link: null, qr: null })}
-        title="QR Code"
-        description={qrModal.link?.short_url}
-      >
-        {qrModal.qr ? (
-          <div className="space-y-4 text-center">
-            <div className="mx-auto flex h-56 w-56 items-center justify-center rounded-xl border bg-white p-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={
-                  qrModal.qr.format === "svg"
-                    ? `data:image/svg+xml;utf8,${encodeURIComponent(qrModal.qr.data)}`
-                    : qrModal.qr.data
-                }
-                alt={`QR code for ${qrModal.link?.short_url}`}
-                className="h-48 w-48"
-              />
-            </div>
-            <div className="flex justify-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => qrModal.link && void openQrModal(qrModal.link, "png")}
-              >
-                PNG
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => qrModal.link && void openQrModal(qrModal.link, "svg")}
-              >
-                SVG
-              </Button>
-              <Button size="sm" onClick={downloadQr}>
-                <Download className="h-4 w-4" />
-                Download
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <Skeleton className="mx-auto h-56 w-56" />
-        )}
-      </Modal>
+        onSelectFormat={(link, fmt) => void openQrModal(link, fmt)}
+      />
 
-      <Modal
-        open={Boolean(editLink)}
+      <EditLinkModal
+        link={editLink}
         onClose={() => setEditLink(null)}
-        title="Edit Short Link"
-        description="Update destination URL, title, or alias."
-      >
-        <form onSubmit={handleSaveEdit} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="edit-title">Title</Label>
-            <Input id="edit-title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="edit-url">Destination URL</Label>
-            <Input
-              id="edit-url"
-              type="url"
-              required
-              value={editUrl}
-              onChange={(e) => setEditUrl(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="edit-alias">Short Code / Alias</Label>
-            <Input id="edit-alias" value={editAlias} onChange={(e) => setEditAlias(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="edit-password">Set / Replace Password (optional)</Label>
-            <Input
-              id="edit-password"
-              type="password"
-              placeholder={editLink?.has_password ? "Leave blank to keep existing password" : "Minimum 4 characters"}
-              value={editPassword}
-              disabled={clearPassword}
-              onChange={(e) => setEditPassword(e.target.value)}
-            />
-            {editLink?.has_password && (
-              <label className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={clearPassword}
-                  onChange={(e) => setClearPassword(e.target.checked)}
-                />
-                Remove existing password protection
-              </label>
-            )}
-          </div>
-          {editError && <p className="text-sm text-destructive">{editError}</p>}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setEditLink(null)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={savingEdit}>
-              {savingEdit ? "Saving..." : "Save Changes"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        onSaved={async () => {
+          setEditLink(null);
+          toast({ title: "Link updated", variant: "success" });
+          await fetchLinks();
+        }}
+      />
 
-      <Modal
-        open={Boolean(deleteTarget)}
+      <DeleteLinkModal
+        target={deleteTarget}
         onClose={() => setDeleteTarget(null)}
-        title="Delete Link"
-        description={`Are you sure you want to permanently delete /${deleteTarget?.short_code}? All analytics data for this link will be removed.`}
-      >
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setDeleteTarget(null)}>
-            Cancel
-          </Button>
-          <Button variant="destructive" onClick={() => void confirmDelete()}>
-            Delete Permanently
-          </Button>
-        </div>
-      </Modal>
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

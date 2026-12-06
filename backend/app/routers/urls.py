@@ -22,6 +22,7 @@ from app.schemas.url import (
     UrlUpdateRequest,
 )
 from app.services.analytics_service import AnalyticsService
+from app.services.report_service import ReportService
 from app.services.url_service import UrlService, to_url_response
 
 router = APIRouter(prefix="/api/v1", tags=["URLs"])
@@ -162,8 +163,7 @@ def report_url_abuse(
     db: Session = Depends(get_db),
 ):
     """Submit an abuse report for a short URL by ID."""
-    service = UrlService(db)
-    report = service.report_abuse(payload, url_id=url_id)
+    report = ReportService(db).report_abuse(payload, url_id=url_id)
     return AbuseReportResponse.model_validate(report)
 
 
@@ -173,6 +173,5 @@ def report_abuse_by_code(
     db: Session = Depends(get_db),
 ):
     """Submit an abuse report by short_code."""
-    service = UrlService(db)
-    report = service.report_abuse(payload)
+    report = ReportService(db).report_abuse(payload)
     return AbuseReportResponse.model_validate(report)

@@ -391,4 +391,72 @@ describe("LinkPulse Frontend Flows", () => {
     expect(createObjectUrlMock).toHaveBeenCalled();
     expect(revokeObjectUrlMock).toHaveBeenCalledWith("blob:mock-qr-url");
   });
+
+  it("allows editing and clearing link expiration in EditLinkModal", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, "listUrls").mockResolvedValue({
+      items: [
+        {
+          id: "url-exp",
+          user_id: "user-1",
+          original_url: "https://example.com/exp",
+          short_code: "explink",
+          short_url: "http://localhost:8000/explink",
+          is_custom_alias: true,
+          title: "Expiring Link",
+          created_at: "2026-01-01T00:00:00Z",
+          updated_at: "2026-01-01T00:00:00Z",
+          expires_at: "2027-01-01T12:00:00Z",
+          is_active: true,
+          is_expired: false,
+          has_password: false,
+          click_count: 2,
+          utm_source: null,
+          utm_medium: null,
+          utm_campaign: null,
+          utm_content: null,
+          utm_term: null,
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 10,
+      total_pages: 1,
+    });
+    const updateSpy = vi.spyOn(apiClient, "updateUrl").mockResolvedValue({
+      id: "url-exp",
+      user_id: "user-1",
+      original_url: "https://example.com/exp",
+      short_code: "explink",
+      short_url: "http://localhost:8000/explink",
+      is_custom_alias: true,
+      title: "Expiring Link",
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      expires_at: null,
+      is_active: true,
+      is_expired: false,
+      has_password: false,
+      click_count: 2,
+      utm_source: null,
+      utm_medium: null,
+      utm_campaign: null,
+      utm_content: null,
+      utm_term: null,
+    });
+
+    render(<MyLinksPage />);
+    expect(await screen.findByText("Expiring Link")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /edit link/i }));
+    await user.click(screen.getByLabelText(/remove expiration date/i));
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(
+        "url-exp",
+        expect.objectContaining({ clear_expiration: true })
+      );
+    });
+  });
 });

@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "LinkPulse"
     APP_ENV: str = "development"
     DEBUG: bool = False
+    LOG_LEVEL: str = "INFO"
 
     DATABASE_URL: str = "postgresql+psycopg://user:password@localhost:5432/linkpulse"
     REDIS_URL: str = "redis://localhost:6379/0"

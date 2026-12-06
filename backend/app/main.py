@@ -12,8 +12,9 @@ from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.routers import admin, analytics, auth, health, redirect, urls
 
+_settings = get_settings()
 logging.basicConfig(
-    level=logging.INFO,
+    level=getattr(logging, _settings.LOG_LEVEL.upper(), logging.INFO),
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
 
