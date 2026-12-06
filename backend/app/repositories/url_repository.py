@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
 from sqlalchemy import func, or_, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.models.short_url import AbuseReport, ShortUrl
 
@@ -128,11 +128,22 @@ class UrlRepository:
         return report
 
     def list_abuse_reports(self, limit: int = 50, offset: int = 0) -> List[AbuseReport]:
-        stmt = select(AbuseReport).order_by(AbuseReport.created_at.desc()).limit(limit).offset(offset)
-        return list(self.db.scalars(stmt).all())
+        stmt = (
+            select(AbuseReport)
+            .options(joinedload(AbuseReport.short_url))
+            .order_by(AbuseReport.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(self.db.scalars(stmt).unique().all())
 
     def get_abuse_report(self, report_id: uuid.UUID) -> Optional[AbuseReport]:
-        return self.db.get(AbuseReport, report_id)
+        stmt = (
+            select(AbuseReport)
+            .options(joinedload(AbuseReport.short_url))
+            .where(AbuseReport.id == report_id)
+        )
+        return self.db.scalar(stmt)
 
     def update_abuse_report(self, report: AbuseReport) -> AbuseReport:
         self.db.add(report)

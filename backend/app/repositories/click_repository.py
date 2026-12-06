@@ -51,20 +51,35 @@ class ClickRepository:
         self.db.refresh(event)
         return event
 
+    @staticmethod
+    def _apply_scope(
+        stmt,
+        url_ids: Optional[List[uuid.UUID]] = None,
+        user_id: Optional[uuid.UUID] = None,
+    ):
+        if user_id is not None:
+            return stmt.join(ShortUrl, ClickEvent.short_url_id == ShortUrl.id).where(
+                ShortUrl.user_id == user_id
+            )
+        return stmt.where(ClickEvent.short_url_id.in_(url_ids or []))
+
     def get_summary_counts(
         self,
-        url_ids: List[uuid.UUID],
+        url_ids: Optional[List[uuid.UUID]] = None,
         start_at: Optional[datetime] = None,
         end_at: Optional[datetime] = None,
+        *,
+        user_id: Optional[uuid.UUID] = None,
     ) -> Tuple[int, int, int, int]:
-        if not url_ids:
+        if user_id is None and not url_ids:
             return 0, 0, 0, 0
         stmt = select(
             func.count(ClickEvent.id),
             func.coalesce(func.sum(case((ClickEvent.is_bot.is_(False), 1), else_=0)), 0),
             func.coalesce(func.sum(case((ClickEvent.is_bot.is_(True), 1), else_=0)), 0),
             func.count(distinct(ClickEvent.visitor_hash)),
-        ).where(ClickEvent.short_url_id.in_(url_ids))
+        )
+        stmt = self._apply_scope(stmt, url_ids=url_ids, user_id=user_id)
 
         if start_at:
             stmt = stmt.where(ClickEvent.clicked_at >= start_at)
@@ -76,11 +91,13 @@ class ClickRepository:
 
     def get_daily_clicks(
         self,
-        url_ids: List[uuid.UUID],
+        url_ids: Optional[List[uuid.UUID]] = None,
         start_at: Optional[datetime] = None,
         end_at: Optional[datetime] = None,
+        *,
+        user_id: Optional[uuid.UUID] = None,
     ) -> List[Tuple[str, int, int, int]]:
-        if not url_ids:
+        if user_id is None and not url_ids:
             return []
         dialect_name = self.db.bind.dialect.name if self.db.bind is not None else "postgresql"
         if dialect_name == "sqlite":
@@ -88,15 +105,13 @@ class ClickRepository:
         else:
             date_expr = func.date(func.date_trunc("day", ClickEvent.clicked_at))
 
-        stmt = (
-            select(
-                date_expr.label("day"),
-                func.count(ClickEvent.id),
-                func.coalesce(func.sum(case((ClickEvent.is_bot.is_(False), 1), else_=0)), 0),
-                func.count(distinct(ClickEvent.visitor_hash)),
-            )
-            .where(ClickEvent.short_url_id.in_(url_ids))
+        stmt = select(
+            date_expr.label("day"),
+            func.count(ClickEvent.id),
+            func.coalesce(func.sum(case((ClickEvent.is_bot.is_(False), 1), else_=0)), 0),
+            func.count(distinct(ClickEvent.visitor_hash)),
         )
+        stmt = self._apply_scope(stmt, url_ids=url_ids, user_id=user_id)
         if start_at:
             stmt = stmt.where(ClickEvent.clicked_at >= start_at)
         if end_at:
@@ -134,13 +149,15 @@ class ClickRepository:
 
     def get_dimension_breakdown(
         self,
-        url_ids: List[uuid.UUID],
+        url_ids: Optional[List[uuid.UUID]],
         column_name: str,
         start_at: Optional[datetime] = None,
         end_at: Optional[datetime] = None,
         limit: int = 20,
+        *,
+        user_id: Optional[uuid.UUID] = None,
     ) -> List[Tuple[str, int]]:
-        if not url_ids:
+        if user_id is None and not url_ids:
             return []
         column_map = {
             "device_type": ClickEvent.device_type,
@@ -150,9 +167,8 @@ class ClickRepository:
             "country": ClickEvent.country,
         }
         col = column_map[column_name]
-        stmt = select(col, func.count(ClickEvent.id).label("cnt")).where(
-            ClickEvent.short_url_id.in_(url_ids)
-        )
+        stmt = select(col, func.count(ClickEvent.id).label("cnt"))
+        stmt = self._apply_scope(stmt, url_ids=url_ids, user_id=user_id)
         if start_at:
             stmt = stmt.where(ClickEvent.clicked_at >= start_at)
         if end_at:

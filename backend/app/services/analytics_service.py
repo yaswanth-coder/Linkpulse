@@ -237,17 +237,24 @@ class AnalyticsService:
         _, active_links = self.url_repo.list_user_urls(
             user_id=current_user.id, status="active", page=1, page_size=1
         )
-        all_user_links, _ = self.url_repo.list_user_urls(
-            user_id=current_user.id, sort_by="click_count", sort_order="desc", page=1, page_size=500
+        top_link_rows, _ = self.url_repo.list_user_urls(
+            user_id=current_user.id, sort_by="click_count", sort_order="desc", page=1, page_size=5
         )
-        url_ids = [link.id for link in all_user_links]
 
-        total_clicks, _, _, unique_visitors = self.click_repo.get_summary_counts(url_ids)
+        total_clicks, _, _, unique_visitors = self.click_repo.get_summary_counts(user_id=current_user.id)
         start_at, end_at = resolve_date_window(period=period)
-        daily_rows = self.click_repo.get_daily_clicks(url_ids, start_at, end_at)
-        window_total, _, _, _ = self.click_repo.get_summary_counts(url_ids, start_at, end_at)
-        devices_raw = self.click_repo.get_dimension_breakdown(url_ids, "device_type", start_at, end_at)
-        referrers_raw = self.click_repo.get_dimension_breakdown(url_ids, "referrer", start_at, end_at)
+        daily_rows = self.click_repo.get_daily_clicks(
+            user_id=current_user.id, start_at=start_at, end_at=end_at
+        )
+        window_total, _, _, _ = self.click_repo.get_summary_counts(
+            user_id=current_user.id, start_at=start_at, end_at=end_at
+        )
+        devices_raw = self.click_repo.get_dimension_breakdown(
+            None, "device_type", start_at, end_at, user_id=current_user.id
+        )
+        referrers_raw = self.click_repo.get_dimension_breakdown(
+            None, "referrer", start_at, end_at, user_id=current_user.id
+        )
 
         top_links = [
             TopLinkItem(
@@ -259,7 +266,7 @@ class AnalyticsService:
                 click_count=link.click_count,
                 is_active=link.is_active,
             )
-            for link in all_user_links[:5]
+            for link in top_link_rows
         ]
 
         return DashboardOverviewResponse(
