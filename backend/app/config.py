@@ -43,6 +43,8 @@ class Settings(BaseSettings):
 
     RATE_LIMIT_REQUESTS_PER_MINUTE: int = 120
     AUTH_RATE_LIMIT_PER_MINUTE: int = 20
+    TRUST_PROXY_HEADERS: bool = False
+    TRUSTED_PROXY_IPS: str = "127.0.0.1,::1"
 
     @field_validator("SHORT_CODE_LENGTH")
     @classmethod
@@ -70,6 +72,10 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> List[str]:
         origins = [origin.strip().rstrip("/") for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
         return origins or [self.FRONTEND_URL.rstrip("/")]
+
+    @property
+    def trusted_proxy_ips_set(self) -> set[str]:
+        return {ip.strip() for ip in self.TRUSTED_PROXY_IPS.split(",") if ip.strip()}
 
 
 @lru_cache

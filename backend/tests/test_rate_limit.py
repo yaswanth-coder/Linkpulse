@@ -94,3 +94,25 @@ def test_rate_limiter_skips_when_redis_is_down(client: TestClient, monkeypatch):
     assert 429 not in statuses
 
     cache_service.set_client_for_testing(None)
+
+
+def test_x_forwarded_for_spoofing_does_not_bypass_rate_limit(client: TestClient, monkeypatch):
+    fake_redis = _InMemoryRedis()
+    cache_service.set_client_for_testing(fake_redis)
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "AUTH_RATE_LIMIT_PER_MINUTE", 2)
+    monkeypatch.setattr(settings, "TRUST_PROXY_HEADERS", False)
+
+    # Spoofing a different X-Forwarded-For IP on every attempt must still trigger 429
+    responses = [
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": "spoof@example.com", "password": "bad"},
+            headers={"X-Forwarded-For": f"198.51.100.{i + 1}"},
+        )
+        for i in range(3)
+    ]
+    assert responses[-1].status_code == 429
+
+    cache_service.set_client_for_testing(None)

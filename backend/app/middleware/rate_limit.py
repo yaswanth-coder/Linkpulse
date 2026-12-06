@@ -1,5 +1,6 @@
 """Sliding-window rate limiting middleware backed by Redis (fails open when Redis is down)."""
 
+import ipaddress
 from typing import Optional, Tuple
 
 import jwt
@@ -12,14 +13,37 @@ from app.services.cache_service import cache_service
 from app.utils.security import decode_token
 
 
+def _is_valid_ip(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+        return True
+    except ValueError:
+        return False
+
+
 def get_client_ip(request: Request) -> str:
-    """Extract best-effort client IP respecting X-Forwarded-For."""
+    """Extract client IP safely; only trust X-Forwarded-For from configured trusted proxies."""
+    direct_ip = request.client.host if request.client and request.client.host else "unknown"
+    settings = get_settings()
+
+    if not settings.TRUST_PROXY_HEADERS:
+        return direct_ip
+
+    trusted_proxies = settings.trusted_proxy_ips_set
+    if trusted_proxies and direct_ip not in trusted_proxies:
+        return direct_ip
+
     forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    if request.client and request.client.host:
-        return request.client.host
-    return "unknown"
+    if not forwarded:
+        return direct_ip
+
+    # Walk from rightmost (proxy-appended) to leftmost and pick first untrusted valid IP
+    hops = [part.strip() for part in forwarded.split(",") if part.strip()]
+    for hop in reversed(hops):
+        if _is_valid_ip(hop) and hop not in trusted_proxies:
+            return hop
+
+    return direct_ip
 
 
 def _extract_user_subject(request: Request) -> Optional[str]:
