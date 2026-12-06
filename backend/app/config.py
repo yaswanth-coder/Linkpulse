@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import List
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -51,9 +51,25 @@ class Settings(BaseSettings):
             raise ValueError("SHORT_CODE_LENGTH must be between 4 and 16")
         return value
 
+    @field_validator("CORS_ORIGINS")
+    @classmethod
+    def validate_cors_origins(cls, value: str) -> str:
+        origins = [o.strip() for o in value.split(",") if o.strip()]
+        if "*" in origins:
+            raise ValueError("Wildcard '*' is not allowed in CORS_ORIGINS when credentials are enabled")
+        return value
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        if self.APP_ENV.lower() == "production":
+            if self.SECRET_KEY.startswith("change-me") or len(self.SECRET_KEY) < 32:
+                raise ValueError("Production SECRET_KEY must be a strong secret of at least 32 characters")
+        return self
+
     @property
     def cors_origins_list(self) -> List[str]:
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+        origins = [origin.strip().rstrip("/") for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+        return origins or [self.FRONTEND_URL.rstrip("/")]
 
 
 @lru_cache

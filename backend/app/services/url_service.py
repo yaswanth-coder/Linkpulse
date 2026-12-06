@@ -343,8 +343,13 @@ class UrlService:
         short_url: Optional[ShortUrl] = None
         if url_id is not None:
             short_url = self.repo.get_by_id(url_id)
-        elif payload.short_code:
+        elif payload.short_code and payload.short_code.strip():
             short_url = self.repo.get_by_short_code(payload.short_code.strip().lstrip("/"))
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="short_code is required to submit an abuse report.",
+            )
 
         if short_url is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target short URL not found.")
