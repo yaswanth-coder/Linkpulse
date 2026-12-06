@@ -27,13 +27,20 @@ EC2 Host: Nginx + Certbot TLS
 
 ---
 
+## 0. AWS Account Safety (Before Provisioning)
+
+1. **Enable MFA Everywhere**: Enable virtual or hardware MFA on the **AWS root account** and on your **IAM admin user**. Never use root credentials for daily EC2/RDS work.
+2. **Set a Billing Budget Alert**: In **AWS Billing and Cost Management -> Budgets -> Create budget**, configure a monthly cost budget (or zero-spend budget under Free Tier) with email alerts at **80%** and **100%** of your threshold so unexpected NAT/EBS/RDS charges are caught early.
+
+---
+
 ## 1. Provision Amazon RDS MySQL 8.0
 
 1. In the AWS Console, create an **RDS MySQL 8.0** instance in the same VPC as your EC2 instance.
    - Disable **Public access** so the database is reachable only inside the VPC.
    - Enable automated backups (7+ days retention).
 2. Create an RDS Security Group allowing inbound **TCP port 3306** **only** from the EC2 instance's Security Group (never `0.0.0.0/0`).
-3. Connect from EC2 (or a VPC bastion) using the RDS master user and create the `linkpulse` database and least-privilege application user:
+3. Once your EC2 instance has `mysql-client` installed (Step 2), connect to RDS from EC2 (`mysql -h <RDS_ENDPOINT> -u admin -p`) and create the `linkpulse` database and least-privilege application user:
 
 ```sql
 CREATE DATABASE IF NOT EXISTS linkpulse
@@ -54,14 +61,17 @@ FLUSH PRIVILEGES;
    - Allow **HTTP (80)** and **HTTPS (443)** from `0.0.0.0/0`
    - Allow **SSH (22)** from your IP only
    - Leave ports `3000`, `6379`, and `8000` closed externally (`docker-compose.prod.yml` already binds `8000` and `3000` strictly to `127.0.0.1`, and does not publish Redis).
-3. Point DNS `A` records to your EC2 Elastic IP:
-   - `app.yourdomain.com` -> EC2 IP
-   - `api.yourdomain.com` -> EC2 IP (also used as `SHORT_DOMAIN` unless using a separate short domain)
-4. Install Docker, Docker Compose plugin, Nginx, and Certbot on EC2:
+3. **Allocate and Associate an Elastic IP**:
+   - In **EC2 -> Network & Security -> Elastic IPs**, click **Allocate Elastic IP address**.
+   - Select the allocated IP -> **Actions -> Associate Elastic IP address**, and attach it to your LinkPulse EC2 instance (so your public IP does not change on instance stop/start).
+4. Point DNS `A` records to your EC2 **Elastic IP**:
+   - `app.yourdomain.com` -> Elastic IP
+   - `api.yourdomain.com` -> Elastic IP (also used as `SHORT_DOMAIN` unless using a separate short domain)
+5. Install Docker, Docker Compose plugin, Nginx, Certbot, and `mysql-client` on EC2:
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y ca-certificates curl git nginx certbot python3-certbot-nginx
+sudo apt-get install -y ca-certificates curl git nginx certbot python3-certbot-nginx mysql-client
 
 # Install Docker Engine + Compose plugin
 curl -fsSL https://get.docker.com | sudo sh
@@ -70,6 +80,18 @@ newgrp docker
 
 docker --version
 docker compose version
+```
+
+6. **Configure a 2 GB Swap File (Recommended for Next.js Builds)**:
+   On smaller EC2 instances (`t3.micro` / `t3.small` with 1–2 GB RAM), `next build` inside the frontend container can run out of memory without swap:
+
+```bash
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+free -h
 ```
 
 ---
@@ -196,7 +218,44 @@ docker compose -f docker-compose.prod.yml logs --tail=100 frontend
 
 ---
 
-## 7. Updating & Maintenance
+## 7. Post-Deploy Smoke Test
+
+Run an end-to-end check on the live HTTPS deployment:
+
+1. **Register a user**: Open `https://app.yourdomain.com/register`, create a test account, and confirm `/dashboard` loads cleanly (in browser DevTools -> Application -> Cookies, confirm `access_token` is `HttpOnly` and `Secure`).
+2. **Create a short link**: In `/dashboard/links/new` (or the landing page form), shorten `https://example.com` and copy the generated `https://api.yourdomain.com/<code>` link.
+3. **Open it from a phone**: Visit that short URL on a mobile phone (ideally over cellular data rather than corporate Wi-Fi/VPN) to confirm TLS redirect (`302` -> `https://example.com`), real public-IP Country/City GeoIP resolution, and Mobile device analytics on `/dashboard/links/<id>/analytics`.
+4. **Verify RDS persistence**: From the EC2 instance, query `short_urls` directly:
+
+```bash
+mysql -h <RDS_ENDPOINT> -u linkpulse_app -p linkpulse \
+  -e "SELECT id, short_code, click_count, is_active, created_at FROM short_urls ORDER BY created_at DESC LIMIT 5;"
+```
+
+---
+
+## 8. SSH Tunnel for MySQL Workbench Access to RDS
+
+Because RDS is kept private inside the VPC (`Public access: No`), connect from your local machine through an SSH tunnel over the EC2 instance:
+
+- **Option A — Built-in MySQL Workbench SSH Tunnel**:
+  1. In MySQL Workbench -> **New Connection**, set **Connection Method** to `Standard TCP/IP over SSH`.
+  2. **SSH Hostname**: `<EC2_ELASTIC_IP>:22`
+  3. **SSH Username**: `ubuntu`
+  4. **SSH Key File**: path to your `.pem` private key
+  5. **MySQL Hostname**: `<RDS_ENDPOINT>` (Port `3306`)
+  6. **Username**: `linkpulse_app` (or `admin`), Default Schema: `linkpulse`
+- **Option B — Manual Local Port Forward**:
+
+```bash
+ssh -i /path/to/key.pem -N -L 3307:<RDS_ENDPOINT>:3306 ubuntu@<EC2_ELASTIC_IP>
+```
+
+Then connect MySQL Workbench (or any local SQL client) to `127.0.0.1` on port `3307`.
+
+---
+
+## 9. Updating & Maintenance
 
 Pull new commits and rebuild cleanly:
 
