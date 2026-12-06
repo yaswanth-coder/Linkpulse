@@ -12,6 +12,8 @@ from sqlalchemy.pool import StaticPool
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-linkpulse-suite-123456")
 os.environ.setdefault("SHORT_DOMAIN", "http://localhost:8000")
+os.environ.setdefault("GEOIP_HTTP_FALLBACK", "false")
+os.environ.setdefault("GEOIP_RESOLVE_LOCAL_HOST", "false")
 
 from app.database import Base, get_db  # noqa: E402
 from app.main import create_app  # noqa: E402

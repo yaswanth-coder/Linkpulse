@@ -14,7 +14,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { BreakdownItem, DailyClicksItem, HourlyClicksItem } from "@/types";
+import type { ReactNode } from "react";
+import type {
+  BreakdownItem,
+  CityBreakdownItem,
+  DailyClicksItem,
+  HourlyClicksItem,
+} from "@/types";
 
 const PALETTE = ["#0284c7", "#0d9488", "#6366f1", "#f59e0b", "#ec4899", "#64748b"];
 
@@ -163,6 +169,33 @@ export function BreakdownPieChart({ data }: { data: BreakdownItem[] }) {
   );
 }
 
+function ProgressBarRow({
+  label,
+  clicks,
+  percentage,
+}: {
+  label: ReactNode;
+  clicks: number;
+  percentage: number;
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <span className="truncate font-medium">{label}</span>
+        <span className="shrink-0 text-muted-foreground">
+          {clicks} ({percentage}%)
+        </span>
+      </div>
+      <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+        <div
+          className="h-full rounded-full bg-primary transition-all"
+          style={{ width: `${Math.min(100, percentage)}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function BreakdownBarList({ data }: { data: BreakdownItem[] }) {
   if (data.length === 0) {
     return <p className="py-8 text-center text-sm text-muted-foreground">No data recorded yet.</p>;
@@ -171,20 +204,39 @@ export function BreakdownBarList({ data }: { data: BreakdownItem[] }) {
   return (
     <div className="space-y-3">
       {data.slice(0, 8).map((item) => (
-        <div key={item.name} className="space-y-1">
-          <div className="flex items-center justify-between text-sm">
-            <span className="truncate font-medium">{item.name}</span>
-            <span className="shrink-0 text-muted-foreground">
-              {item.clicks} ({item.percentage}%)
-            </span>
-          </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
-            <div
-              className="h-full rounded-full bg-primary transition-all"
-              style={{ width: `${Math.min(100, item.percentage)}%` }}
-            />
-          </div>
-        </div>
+        <ProgressBarRow
+          key={item.name}
+          label={item.name}
+          clicks={item.clicks}
+          percentage={item.percentage}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function CityBreakdownList({ data }: { data: CityBreakdownItem[] }) {
+  if (data.length === 0) {
+    return <p className="py-8 text-center text-sm text-muted-foreground">No city data yet.</p>;
+  }
+
+  return (
+    <div className="space-y-3">
+      {data.slice(0, 8).map((item) => (
+        <ProgressBarRow
+          key={`${item.country}-${item.city}`}
+          label={
+            item.city === "Unknown" && item.country === "Unknown" ? (
+              "Unknown"
+            ) : (
+              <>
+                {item.city}, <span className="font-normal text-muted-foreground">{item.country}</span>
+              </>
+            )
+          }
+          clicks={item.clicks}
+          percentage={item.percentage}
+        />
       ))}
     </div>
   );

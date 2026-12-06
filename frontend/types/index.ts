@@ -125,6 +125,8 @@ export interface DashboardOverview {
   clicks_over_time: DailyClicksItem[];
   devices: BreakdownItem[];
   referrers: BreakdownItem[];
+  countries?: BreakdownItem[];
+  cities?: CityBreakdownItem[];
 }
 
 export interface CampaignAnalyticsItem {

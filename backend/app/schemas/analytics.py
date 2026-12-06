@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.url import UrlResponse
 
@@ -70,6 +70,8 @@ class DashboardOverviewResponse(BaseModel):
     clicks_over_time: List[DailyClicksItem]
     devices: List[BreakdownItem]
     referrers: List[BreakdownItem]
+    countries: List[BreakdownItem] = Field(default_factory=list)
+    cities: List[CityBreakdownItem] = Field(default_factory=list)
 
 
 class CampaignAnalyticsItem(BaseModel):

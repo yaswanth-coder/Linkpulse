@@ -37,6 +37,8 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: str = "http://localhost:3000"
     GEOIP_DB_PATH: str = "./data/GeoLite2-City.mmdb"
+    GEOIP_HTTP_FALLBACK: bool = True
+    GEOIP_RESOLVE_LOCAL_HOST: bool = True
 
     ALLOW_GUEST_SHORTENING: bool = True
     COOKIE_SECURE: bool = False

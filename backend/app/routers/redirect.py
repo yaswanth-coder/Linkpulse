@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.middleware.rate_limit import get_client_ip
+from app.middleware.rate_limit import get_client_ip, get_trusted_geo_headers
 from app.schemas.url import RedirectVerifyRequest
 from app.services.redirect_service import (
     LinkInvalidPasswordError,
@@ -99,6 +99,7 @@ def redirect_short_url(
             referrer=referrer,
             provided_password=None,
             background_tasks=background_tasks,
+            geo_headers=get_trusted_geo_headers(request),
         )
         return RedirectResponse(url=destination, status_code=status.HTTP_302_FOUND)
     except LinkPasswordRequiredError:
@@ -151,6 +152,7 @@ def verify_protected_link(
             referrer=referrer,
             provided_password=password,
             background_tasks=background_tasks,
+            geo_headers=get_trusted_geo_headers(request),
         )
         return RedirectResponse(url=destination, status_code=status.HTTP_302_FOUND)
     except (LinkPasswordRequiredError, LinkInvalidPasswordError):
@@ -187,6 +189,7 @@ def verify_protected_link_json(
             referrer=request.headers.get("referer"),
             provided_password=payload.password,
             background_tasks=background_tasks,
+            geo_headers=get_trusted_geo_headers(request),
         )
         return {"destination_url": destination}
     except (LinkPasswordRequiredError, LinkInvalidPasswordError) as exc:

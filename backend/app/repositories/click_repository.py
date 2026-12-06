@@ -180,18 +180,21 @@ class ClickRepository:
 
     def get_city_breakdown(
         self,
-        url_ids: List[uuid.UUID],
+        url_ids: Optional[List[uuid.UUID]] = None,
         start_at: Optional[datetime] = None,
         end_at: Optional[datetime] = None,
         limit: int = 20,
+        *,
+        user_id: Optional[uuid.UUID] = None,
     ) -> List[Tuple[str, str, int]]:
-        if not url_ids:
+        if user_id is None and not url_ids:
             return []
         stmt = select(
             ClickEvent.country,
             ClickEvent.city,
             func.count(ClickEvent.id).label("cnt"),
-        ).where(ClickEvent.short_url_id.in_(url_ids))
+        )
+        stmt = self._apply_scope(stmt, url_ids=url_ids, user_id=user_id)
         if start_at:
             stmt = stmt.where(ClickEvent.clicked_at >= start_at)
         if end_at:

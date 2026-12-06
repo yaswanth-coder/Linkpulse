@@ -1,7 +1,7 @@
 """Sliding-window rate limiting middleware backed by Redis (fails open when Redis is down)."""
 
 import ipaddress
-from typing import Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 import jwt
 from fastapi import Request
@@ -21,18 +21,40 @@ def _is_valid_ip(value: str) -> bool:
         return False
 
 
+def _is_trusted_proxy(request: Request) -> bool:
+    direct_ip = request.client.host if request.client and request.client.host else "unknown"
+    settings = get_settings()
+    if not settings.TRUST_PROXY_HEADERS:
+        return False
+    trusted_proxies = settings.trusted_proxy_ips_set
+    return not trusted_proxies or direct_ip in trusted_proxies
+
+
+def get_trusted_geo_headers(request: Request) -> Optional[Dict[str, str]]:
+    """Extract reverse-proxy geolocation headers only when request comes from a trusted proxy."""
+    if not _is_trusted_proxy(request):
+        return None
+    keys = (
+        "cf-ipcountry",
+        "cf-ipcity",
+        "x-vercel-ip-country",
+        "x-vercel-ip-city",
+        "x-geo-country",
+        "x-geo-city",
+    )
+    extracted = {k: request.headers[k] for k in keys if k in request.headers and request.headers[k]}
+    return extracted or None
+
+
 def get_client_ip(request: Request) -> str:
     """Extract client IP safely; only trust X-Forwarded-For from configured trusted proxies."""
     direct_ip = request.client.host if request.client and request.client.host else "unknown"
     settings = get_settings()
 
-    if not settings.TRUST_PROXY_HEADERS:
+    if not _is_trusted_proxy(request):
         return direct_ip
 
     trusted_proxies = settings.trusted_proxy_ips_set
-    if trusted_proxies and direct_ip not in trusted_proxies:
-        return direct_ip
-
     forwarded = request.headers.get("x-forwarded-for")
     if not forwarded:
         return direct_ip

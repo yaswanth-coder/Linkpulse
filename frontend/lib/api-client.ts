@@ -6,6 +6,7 @@ import type {
   ApiKeyCreated,
   BreakdownItem,
   CampaignAnalyticsItem,
+  CityBreakdownItem,
   DailyClicksItem,
   DashboardOverview,
   HourlyClicksItem,
@@ -291,6 +292,14 @@ export const apiClient = {
   getReferrers(id: string, period?: string): Promise<BreakdownItem[]> {
     const qs = period ? `?period=${encodeURIComponent(period)}` : "";
     return request<BreakdownItem[]>(`/api/v1/urls/${id}/analytics/referrers${qs}`);
+  },
+  getCountries(id: string, period?: string): Promise<BreakdownItem[]> {
+    const qs = period ? `?period=${encodeURIComponent(period)}` : "";
+    return request<BreakdownItem[]>(`/api/v1/urls/${id}/analytics/countries${qs}`);
+  },
+  getCities(id: string, period?: string): Promise<CityBreakdownItem[]> {
+    const qs = period ? `?period=${encodeURIComponent(period)}` : "";
+    return request<CityBreakdownItem[]>(`/api/v1/urls/${id}/analytics/cities${qs}`);
   },
   async exportAnalyticsCsv(
     id: string,

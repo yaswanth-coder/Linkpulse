@@ -62,6 +62,18 @@ def _to_breakdown(rows: List[Tuple[str, int]], total: int) -> List[BreakdownItem
     ]
 
 
+def _to_city_breakdown(rows: List[Tuple[str, str, int]], total: int) -> List[CityBreakdownItem]:
+    return [
+        CityBreakdownItem(
+            country=country,
+            city=city,
+            clicks=count,
+            percentage=round((count / total) * 100, 2) if total > 0 else 0.0,
+        )
+        for country, city, count in rows
+    ]
+
+
 def _csv_safe(value: object) -> str:
     """Prevent CSV formula injection in spreadsheet tools."""
     text = "" if value is None else str(value)
@@ -102,16 +114,6 @@ class AnalyticsService:
         countries_raw = self.click_repo.get_dimension_breakdown(url_ids, "country", start_at, end_at)
         cities_raw = self.click_repo.get_city_breakdown(url_ids, start_at, end_at)
 
-        cities = [
-            CityBreakdownItem(
-                country=country,
-                city=city,
-                clicks=count,
-                percentage=round((count / total) * 100, 2) if total > 0 else 0.0,
-            )
-            for country, city, count in cities_raw
-        ]
-
         return LinkAnalyticsSummary(
             url=to_url_response(short_url),
             total_clicks=total,
@@ -128,7 +130,7 @@ class AnalyticsService:
             operating_systems=_to_breakdown(os_raw, total),
             referrers=_to_breakdown(referrers_raw, total),
             countries=_to_breakdown(countries_raw, total),
-            cities=cities,
+            cities=_to_city_breakdown(cities_raw, total),
         )
 
     def get_daily(
@@ -171,6 +173,20 @@ class AnalyticsService:
         total, _, _, _ = self.click_repo.get_summary_counts([short_url.id], start_at, end_at)
         rows = self.click_repo.get_dimension_breakdown([short_url.id], dimension, start_at, end_at)
         return _to_breakdown(rows, total)
+
+    def get_cities(
+        self,
+        url_id: uuid.UUID,
+        current_user: User,
+        period: Optional[str] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> List[CityBreakdownItem]:
+        short_url = self.url_service.get_owned_url(url_id, current_user)
+        start_at, end_at = resolve_date_window(period, start_date, end_date)
+        total, _, _, _ = self.click_repo.get_summary_counts([short_url.id], start_at, end_at)
+        rows = self.click_repo.get_city_breakdown([short_url.id], start_at, end_at)
+        return _to_city_breakdown(rows, total)
 
     def export_csv(
         self,
@@ -260,6 +276,12 @@ class AnalyticsService:
         referrers_raw = self.click_repo.get_dimension_breakdown(
             None, "referrer", start_at, end_at, user_id=current_user.id
         )
+        countries_raw = self.click_repo.get_dimension_breakdown(
+            None, "country", start_at, end_at, user_id=current_user.id
+        )
+        cities_raw = self.click_repo.get_city_breakdown(
+            None, start_at, end_at, user_id=current_user.id
+        )
 
         top_links = [
             TopLinkItem(
@@ -287,6 +309,8 @@ class AnalyticsService:
             ],
             devices=_to_breakdown(devices_raw, window_total),
             referrers=_to_breakdown(referrers_raw, window_total),
+            countries=_to_breakdown(countries_raw, window_total),
+            cities=_to_city_breakdown(cities_raw, window_total),
         )
 
     def get_campaigns(self, current_user: User) -> List[CampaignAnalyticsItem]:

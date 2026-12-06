@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   BreakdownBarList,
   BreakdownPieChart,
+  CityBreakdownList,
   ClicksOverTimeChart,
 } from "@/components/analytics/charts";
 import type { DashboardOverview } from "@/types";
@@ -200,6 +201,28 @@ export default function DashboardPage() {
               </CardHeader>
               <CardContent>
                 <BreakdownBarList data={data.referrers} />
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Top Countries</CardTitle>
+                <CardDescription>Geographic breakdown across your links</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <BreakdownBarList data={data.countries ?? []} />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Top Cities</CardTitle>
+                <CardDescription>Approximate visitor cities across your links</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <CityBreakdownList data={data.cities ?? []} />
               </CardContent>
             </Card>
           </div>

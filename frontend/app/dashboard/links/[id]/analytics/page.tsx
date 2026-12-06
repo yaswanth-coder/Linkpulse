@@ -6,7 +6,6 @@ import { useParams } from "next/navigation";
 import { ArrowLeft, Bot, Download, ExternalLink, MousePointerClick, ShieldCheck, Users } from "lucide-react";
 import { apiClient, ApiError } from "@/lib/api-client";
 import { formatLocalDateTime, formatNumber } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,6 +14,7 @@ import { useToast } from "@/components/ui/toast";
 import {
   BreakdownBarList,
   BreakdownPieChart,
+  CityBreakdownList,
   ClicksOverTimeChart,
   HourlyTrafficChart,
 } from "@/components/analytics/charts";
@@ -290,6 +290,7 @@ export default function LinkAnalyticsPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Countries</CardTitle>
+                <CardDescription>Visitor country distribution</CardDescription>
               </CardHeader>
               <CardContent>
                 <BreakdownBarList data={data.countries} />
@@ -299,25 +300,10 @@ export default function LinkAnalyticsPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Cities</CardTitle>
-                <CardDescription>Approximate city breakdown when GeoIP is available</CardDescription>
+                <CardDescription>Approximate city distribution</CardDescription>
               </CardHeader>
               <CardContent>
-                {data.cities.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-muted-foreground">No city data yet.</p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {data.cities.slice(0, 8).map((item) => (
-                      <div key={`${item.country}-${item.city}`} className="flex items-center justify-between text-sm">
-                        <span className="truncate">
-                          {item.city}, <span className="text-muted-foreground">{item.country}</span>
-                        </span>
-                        <Badge variant="secondary">
-                          {item.clicks} ({item.percentage}%)
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <CityBreakdownList data={data.cities} />
               </CardContent>
             </Card>
           </div>

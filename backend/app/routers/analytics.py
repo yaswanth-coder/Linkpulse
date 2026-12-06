@@ -13,6 +13,7 @@ from app.dependencies import get_current_user
 from app.models.user import User
 from app.schemas.analytics import (
     BreakdownItem,
+    CityBreakdownItem,
     DailyClicksItem,
     HourlyClicksItem,
     LinkAnalyticsSummary,
@@ -132,6 +133,20 @@ def get_country_analytics(
     """Return country breakdown for an owned short URL."""
     service = AnalyticsService(db)
     return service.get_breakdown(url_id, current_user, "country", period, start_date, end_date)
+
+
+@router.get("/cities", response_model=List[CityBreakdownItem])
+def get_city_analytics(
+    url_id: uuid.UUID,
+    period: Optional[str] = Query(default=None, pattern="^(24h|7d|30d|90d)$"),
+    start_date: Optional[datetime] = Query(default=None),
+    end_date: Optional[datetime] = Query(default=None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return city breakdown for an owned short URL."""
+    service = AnalyticsService(db)
+    return service.get_cities(url_id, current_user, period, start_date, end_date)
 
 
 @router.get("/export")

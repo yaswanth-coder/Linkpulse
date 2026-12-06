@@ -309,6 +309,8 @@ describe("LinkPulse Frontend Flows", () => {
     expect(screen.getByText("42")).toBeInTheDocument();
     expect(screen.getByText("28")).toBeInTheDocument();
     expect(screen.getByText("Google")).toBeInTheDocument();
+    expect(screen.getAllByText("United States").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/New York/)).toBeInTheDocument();
   });
 
   it("renders UTM campaign comparisons from backend API", async () => {

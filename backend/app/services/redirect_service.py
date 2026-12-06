@@ -3,7 +3,7 @@
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Dict, Optional
 from urllib.parse import urlparse
 
 from fastapi import BackgroundTasks, HTTPException, status
@@ -73,6 +73,39 @@ def _compute_cache_ttl(expires_at_iso: Optional[str]) -> int:
     return max(0, min(default_ttl, remaining))
 
 
+def _persist_click_event(
+    db: Session,
+    url_id: uuid.UUID,
+    client_ip: str,
+    user_agent: Optional[str],
+    referrer: Optional[str],
+    utm_source: Optional[str],
+    utm_medium: Optional[str],
+    utm_campaign: Optional[str],
+    geo_headers: Optional[Dict[str, str]] = None,
+) -> None:
+    parsed_ua = parse_user_agent_header(user_agent)
+    country, city = lookup_geo(client_ip, headers=geo_headers)
+    normalized_ref = normalize_referrer(referrer)
+    visitor_hash = compute_visitor_hash(client_ip or "unknown", user_agent or "")
+
+    ClickRepository(db).create_click(
+        short_url_id=url_id,
+        country=country,
+        city=city,
+        device_type=parsed_ua.device_type,
+        browser=parsed_ua.browser,
+        operating_system=parsed_ua.operating_system,
+        referrer=normalized_ref,
+        visitor_hash=visitor_hash,
+        is_bot=parsed_ua.is_bot,
+        utm_source=utm_source,
+        utm_medium=utm_medium,
+        utm_campaign=utm_campaign,
+    )
+    UrlRepository(db).increment_click_count(url_id)
+
+
 def record_click_background(
     session_bind: Engine,
     url_id: uuid.UUID,
@@ -82,31 +115,23 @@ def record_click_background(
     utm_source: Optional[str],
     utm_medium: Optional[str],
     utm_campaign: Optional[str],
+    geo_headers: Optional[Dict[str, str]] = None,
 ) -> None:
     """Persist click event and increment click counter in a dedicated short-lived DB session."""
     session_factory = sessionmaker(autocommit=False, autoflush=False, bind=session_bind)
     db = session_factory()
     try:
-        parsed_ua = parse_user_agent_header(user_agent)
-        country, city = lookup_geo(client_ip)
-        normalized_ref = normalize_referrer(referrer)
-        visitor_hash = compute_visitor_hash(client_ip or "unknown", user_agent or "")
-
-        ClickRepository(db).create_click(
-            short_url_id=url_id,
-            country=country,
-            city=city,
-            device_type=parsed_ua.device_type,
-            browser=parsed_ua.browser,
-            operating_system=parsed_ua.operating_system,
-            referrer=normalized_ref,
-            visitor_hash=visitor_hash,
-            is_bot=parsed_ua.is_bot,
+        _persist_click_event(
+            db=db,
+            url_id=url_id,
+            client_ip=client_ip,
+            user_agent=user_agent,
+            referrer=referrer,
             utm_source=utm_source,
             utm_medium=utm_medium,
             utm_campaign=utm_campaign,
+            geo_headers=geo_headers,
         )
-        UrlRepository(db).increment_click_count(url_id)
     except Exception:
         logger.exception("Failed to record click event for short_url_id=%s", url_id)
     finally:
@@ -129,6 +154,7 @@ class RedirectService:
         referrer: Optional[str],
         provided_password: Optional[str] = None,
         background_tasks: Optional[BackgroundTasks] = None,
+        geo_headers: Optional[Dict[str, str]] = None,
     ) -> str:
         if not is_valid_short_code_format(short_code):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Short link not found.")
@@ -233,26 +259,18 @@ class RedirectService:
                 utm_source,
                 utm_medium,
                 utm_campaign,
+                geo_headers,
             )
         else:
-            parsed_ua = parse_user_agent_header(user_agent)
-            country, city = lookup_geo(client_ip)
-            normalized_ref = normalize_referrer(referrer)
-            visitor_hash = compute_visitor_hash(client_ip or "unknown", user_agent or "")
-
-            self.click_repo.create_click(
-                short_url_id=url_id,
-                country=country,
-                city=city,
-                device_type=parsed_ua.device_type,
-                browser=parsed_ua.browser,
-                operating_system=parsed_ua.operating_system,
-                referrer=normalized_ref,
-                visitor_hash=visitor_hash,
-                is_bot=parsed_ua.is_bot,
+            _persist_click_event(
+                db=self.db,
+                url_id=url_id,
+                client_ip=client_ip,
+                user_agent=user_agent,
+                referrer=referrer,
                 utm_source=utm_source,
                 utm_medium=utm_medium,
                 utm_campaign=utm_campaign,
+                geo_headers=geo_headers,
             )
-            self.url_repo.increment_click_count(url_id)
         return original_url

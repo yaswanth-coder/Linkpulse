@@ -6,9 +6,10 @@ from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models.click_event import ClickEvent
 from app.services.redirect_service import normalize_referrer
-from app.utils.geo import lookup_geo
+from app.utils.geo import clear_geo_cache, lookup_geo
 from app.utils.user_agent import parse_user_agent_header
 from tests.conftest import register_and_login
 
@@ -31,9 +32,58 @@ def test_user_agent_geo_and_referrer_helpers():
     bot_ua = parse_user_agent_header("Googlebot/2.1 (+http://www.google.com/bot.html)")
     assert bot_ua.is_bot is True
 
-    # Local/private IP and missing GeoIP DB gracefully return Unknown
+    # Local/private IP and missing GeoIP DB gracefully return Unknown when offline
     assert lookup_geo("127.0.0.1") == ("Unknown", "Unknown")
     assert lookup_geo("8.8.8.8") == ("Unknown", "Unknown")
+
+
+def test_geo_http_fallback_local_dev_and_proxy_headers(monkeypatch):
+    class _FakeResp:
+        def __init__(self, status_code: int, payload: dict):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self) -> dict:
+            return self._payload
+
+    calls = []
+
+    def _fake_get(url: str, timeout: float = 1.5):
+        calls.append(url)
+        if url.endswith("/8.8.8.8"):
+            return _FakeResp(200, {"success": True, "country": "United States", "city": "Ashburn"})
+        if url.rstrip("/") == "https://ipwho.is":
+            return _FakeResp(200, {"success": True, "country": "India", "city": "Hyderabad"})
+        return _FakeResp(500, {})
+
+    monkeypatch.setattr("app.utils.geo.httpx.get", _fake_get)
+
+    clear_geo_cache()
+    monkeypatch.setenv("GEOIP_HTTP_FALLBACK", "true")
+    monkeypatch.setenv("GEOIP_RESOLVE_LOCAL_HOST", "true")
+    monkeypatch.setenv("APP_ENV", "development")
+    get_settings.cache_clear()
+    try:
+        assert lookup_geo("8.8.8.8") == ("United States", "Ashburn")
+        # Second call hits TTL cache rather than repeating HTTP request
+        assert lookup_geo("8.8.8.8") == ("United States", "Ashburn")
+        assert calls.count("https://ipwho.is/8.8.8.8") == 1
+
+        # Local loopback resolves developer's host egress location in development
+        assert lookup_geo("127.0.0.1") == ("India", "Hyderabad")
+
+        # Trusted proxy headers resolve cleanly without hitting external HTTP API
+        assert lookup_geo(
+            "203.0.113.5", headers={"cf-ipcountry": "IN", "cf-ipcity": "Hyderabad"}
+        ) == ("India", "Hyderabad")
+
+        # Production never resolves local/private IP to host egress location
+        monkeypatch.setenv("APP_ENV", "production")
+        get_settings.cache_clear()
+        assert lookup_geo("127.0.0.1") == ("Unknown", "Unknown")
+    finally:
+        clear_geo_cache()
+        get_settings.cache_clear()
 
 
 def test_seeded_analytics_calculations_endpoints_and_streamed_export(
@@ -181,6 +231,15 @@ def test_seeded_analytics_calculations_endpoints_and_streamed_export(
 
     countries = client.get(f"/api/v1/urls/{url_id}/analytics/countries", headers=alice["headers"]).json()
     assert {c["name"]: c["clicks"] for c in countries}["United States"] == 2
+
+    cities = client.get(f"/api/v1/urls/{url_id}/analytics/cities", headers=alice["headers"]).json()
+    assert any(c["country"] == "United States" and c["city"] == "New York" and c["clicks"] == 2 for c in cities)
+
+    dashboard = client.get("/api/v1/urls/dashboard?period=90d", headers=alice["headers"])
+    assert dashboard.status_code == 200
+    dash_data = dashboard.json()
+    assert {c["name"]: c["clicks"] for c in dash_data["countries"]}["United States"] == 2
+    assert any(c["city"] == "New York" and c["country"] == "United States" for c in dash_data["cities"])
 
     # Streamed CSV export
     export_resp = client.get(f"/api/v1/urls/{url_id}/analytics/export", headers=alice["headers"])
