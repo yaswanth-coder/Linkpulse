@@ -70,10 +70,14 @@ def test_expired_unknown_and_password_protected_links(client: TestClient, db_ses
     need_pw = client.get(f"/{code}", follow_redirects=False)
     assert need_pw.status_code == 401
 
-    wrong_pw = client.get(f"/{code}?password=wrong", follow_redirects=False)
+    # Passing password in GET query string must NOT unlock the link
+    query_pw = client.get(f"/{code}?password=opensesame", follow_redirects=False)
+    assert query_pw.status_code == 401
+
+    wrong_pw = client.post(f"/{code}/verify", data={"password": "wrong"}, follow_redirects=False)
     assert wrong_pw.status_code == 401
 
-    right_pw = client.get(f"/{code}?password=opensesame", follow_redirects=False)
+    right_pw = client.post(f"/{code}/verify", data={"password": "opensesame"}, follow_redirects=False)
     assert right_pw.status_code == 302
 
     # Force expiration in DB and verify HTTP 410
@@ -82,11 +86,11 @@ def test_expired_unknown_and_password_protected_links(client: TestClient, db_ses
     record.expires_at = datetime.now(timezone.utc) - timedelta(minutes=5)
     db_session.commit()
 
-    expired = client.get(f"/{code}?password=opensesame", follow_redirects=False)
+    expired = client.get(f"/{code}", follow_redirects=False)
     assert expired.status_code == 410
 
     expired_html = client.get(
-        f"/{code}?password=opensesame",
+        f"/{code}",
         headers={"Accept": "text/html"},
         follow_redirects=False,
     )

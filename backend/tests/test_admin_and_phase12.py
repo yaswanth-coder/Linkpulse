@@ -91,8 +91,8 @@ def test_password_protected_link_html_verify_and_password_update(client: TestCli
         headers=auth["headers"],
     )
     assert updated.status_code == 200
-    assert client.get(f"/{code}?password=firstpass", follow_redirects=False).status_code == 401
-    assert client.get(f"/{code}?password=secondpass", follow_redirects=False).status_code == 302
+    assert client.post(f"/{code}/verify", data={"password": "firstpass"}, follow_redirects=False).status_code == 401
+    assert client.post(f"/{code}/verify", data={"password": "secondpass"}, follow_redirects=False).status_code == 302
 
     cleared = client.patch(
         f"/api/v1/urls/{url_id}",

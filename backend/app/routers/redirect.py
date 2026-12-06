@@ -3,7 +3,7 @@
 import html
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
@@ -83,7 +83,6 @@ def redirect_short_url(
     short_code: str,
     request: Request,
     background_tasks: BackgroundTasks,
-    password: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
 ):
     """Resolve short code via cache-aside lookup, record click event, and redirect (HTTP 302)."""
@@ -98,7 +97,7 @@ def redirect_short_url(
             client_ip=client_ip,
             user_agent=user_agent,
             referrer=referrer,
-            provided_password=password,
+            provided_password=None,
             background_tasks=background_tasks,
         )
         return RedirectResponse(url=destination, status_code=status.HTTP_302_FOUND)
@@ -156,6 +155,18 @@ def verify_protected_link(
         return RedirectResponse(url=destination, status_code=status.HTTP_302_FOUND)
     except (LinkPasswordRequiredError, LinkInvalidPasswordError):
         return _render_password_form(short_code, error="Incorrect password. Please try again.")
+    except HTTPException as exc:
+        if _wants_html(request):
+            titles = {
+                403: "Link Disabled",
+                404: "Link Not Found",
+                410: "Link Expired",
+            }
+            return HTMLResponse(
+                status_code=exc.status_code,
+                content=_render_branded_page(titles.get(exc.status_code, "Link Unavailable"), str(exc.detail)),
+            )
+        raise
 
 
 @router.post("/api/v1/redirect/{short_code}/verify")

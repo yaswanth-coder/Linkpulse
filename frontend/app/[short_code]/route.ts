@@ -6,7 +6,9 @@ export async function GET(
 ) {
   const { short_code } = await context.params;
   const backendBase = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
-  const search = request.nextUrl.search || "";
-  const target = `${backendBase}/${encodeURIComponent(short_code)}${search}`;
+  const params = new URLSearchParams(request.nextUrl.searchParams);
+  params.delete("password");
+  const qs = params.toString();
+  const target = `${backendBase}/${encodeURIComponent(short_code)}${qs ? `?${qs}` : ""}`;
   return NextResponse.redirect(target, 307);
 }
