@@ -334,4 +334,61 @@ describe("LinkPulse Frontend Flows", () => {
     render(<AdminPage />);
     expect(screen.getByText(/administrator access required/i)).toBeInTheDocument();
   });
+
+  it("renders SVG QR code via data-URI img without dangerouslySetInnerHTML and revokes blob URL on download", async () => {
+    const user = userEvent.setup();
+    const createObjectUrlMock = vi.fn(() => "blob:mock-qr-url");
+    const revokeObjectUrlMock = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { value: createObjectUrlMock, configurable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: revokeObjectUrlMock, configurable: true });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    vi.spyOn(apiClient, "listUrls").mockResolvedValue({
+      items: [
+        {
+          id: "url-qr",
+          user_id: "user-1",
+          original_url: "https://example.com/qr",
+          short_code: "qrlink",
+          short_url: "http://localhost:8000/qrlink",
+          is_custom_alias: true,
+          title: "QR Link",
+          created_at: "2026-01-01T00:00:00Z",
+          updated_at: "2026-01-01T00:00:00Z",
+          expires_at: null,
+          is_active: true,
+          is_expired: false,
+          has_password: false,
+          click_count: 0,
+          utm_source: null,
+          utm_medium: null,
+          utm_campaign: null,
+          utm_content: null,
+          utm_term: null,
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 10,
+      total_pages: 1,
+    });
+    vi.spyOn(apiClient, "generateQr").mockResolvedValue({
+      short_url: "http://localhost:8000/qrlink",
+      format: "svg",
+      content_type: "image/svg+xml",
+      data: '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>',
+    });
+
+    render(<MyLinksPage />);
+
+    expect(await screen.findByText("QR Link")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /generate qr code/i }));
+
+    const img = await screen.findByAltText("QR code for http://localhost:8000/qrlink");
+    expect(img).toHaveAttribute("src", expect.stringMatching(/^data:image\/svg\+xml;utf8,/));
+
+    await user.click(screen.getByRole("button", { name: /download/i }));
+    expect(createObjectUrlMock).toHaveBeenCalled();
+    expect(revokeObjectUrlMock).toHaveBeenCalledWith("blob:mock-qr-url");
+  });
 });

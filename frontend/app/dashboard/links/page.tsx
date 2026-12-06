@@ -127,15 +127,20 @@ export default function MyLinksPage() {
   const downloadQr = () => {
     if (!qrModal.qr || !qrModal.link) return;
     const a = document.createElement("a");
+    let objectUrl: string | null = null;
     if (qrModal.qr.format === "svg") {
       const blob = new Blob([qrModal.qr.data], { type: "image/svg+xml" });
-      a.href = URL.createObjectURL(blob);
+      objectUrl = URL.createObjectURL(blob);
+      a.href = objectUrl;
       a.download = `${qrModal.link.short_code}-qr.svg`;
     } else {
       a.href = qrModal.qr.data;
       a.download = `${qrModal.link.short_code}-qr.png`;
     }
     a.click();
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+    }
   };
 
   const openEditModal = (link: ShortUrl) => {
@@ -451,15 +456,16 @@ export default function MyLinksPage() {
         {qrModal.qr ? (
           <div className="space-y-4 text-center">
             <div className="mx-auto flex h-56 w-56 items-center justify-center rounded-xl border bg-white p-3">
-              {qrModal.qr.format === "svg" ? (
-                <div
-                  className="h-full w-full"
-                  dangerouslySetInnerHTML={{ __html: qrModal.qr.data }}
-                />
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={qrModal.qr.data} alt={`QR code for ${qrModal.link?.short_url}`} className="h-48 w-48" />
-              )}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={
+                  qrModal.qr.format === "svg"
+                    ? `data:image/svg+xml;utf8,${encodeURIComponent(qrModal.qr.data)}`
+                    : qrModal.qr.data
+                }
+                alt={`QR code for ${qrModal.link?.short_url}`}
+                className="h-48 w-48"
+              />
             </div>
             <div className="flex justify-center gap-2">
               <Button
