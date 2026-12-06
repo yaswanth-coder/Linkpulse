@@ -41,6 +41,8 @@ import RegisterPage from "@/app/register/page";
 import MyLinksPage from "@/app/dashboard/links/page";
 import CreateLinkPage from "@/app/dashboard/links/new/page";
 import LinkAnalyticsPage from "@/app/dashboard/links/[id]/analytics/page";
+import CampaignsPage from "@/app/dashboard/campaigns/page";
+import AdminPage from "@/app/dashboard/admin/page";
 
 describe("LinkPulse Frontend Flows", () => {
   beforeEach(() => {
@@ -307,5 +309,29 @@ describe("LinkPulse Frontend Flows", () => {
     expect(screen.getByText("42")).toBeInTheDocument();
     expect(screen.getByText("28")).toBeInTheDocument();
     expect(screen.getByText("Google")).toBeInTheDocument();
+  });
+
+  it("renders UTM campaign comparisons from backend API", async () => {
+    vi.spyOn(apiClient, "getCampaigns").mockResolvedValue([
+      {
+        utm_source: "linkedin",
+        utm_medium: "social",
+        utm_campaign: "spring_launch",
+        link_count: 3,
+        total_clicks: 120,
+        estimated_unique_visitors: 88,
+      },
+    ]);
+
+    render(<CampaignsPage />);
+
+    expect(await screen.findByText("spring_launch")).toBeInTheDocument();
+    expect(screen.getByText("linkedin")).toBeInTheDocument();
+    expect(screen.getByText("120")).toBeInTheDocument();
+  });
+
+  it("blocks non-admin users on AdminPage", () => {
+    render(<AdminPage />);
+    expect(screen.getByText(/administrator access required/i)).toBeInTheDocument();
   });
 });

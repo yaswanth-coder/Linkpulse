@@ -9,6 +9,7 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  Lock,
   PlusCircle,
   Power,
   QrCode,
@@ -51,6 +52,8 @@ export default function MyLinksPage() {
   const [editTitle, setEditTitle] = useState("");
   const [editUrl, setEditUrl] = useState("");
   const [editAlias, setEditAlias] = useState("");
+  const [editPassword, setEditPassword] = useState("");
+  const [clearPassword, setClearPassword] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -140,6 +143,8 @@ export default function MyLinksPage() {
     setEditTitle(link.title || "");
     setEditUrl(link.original_url);
     setEditAlias(link.short_code);
+    setEditPassword("");
+    setClearPassword(false);
     setEditError(null);
   };
 
@@ -153,6 +158,8 @@ export default function MyLinksPage() {
         title: editTitle,
         original_url: editUrl,
         custom_alias: editAlias !== editLink.short_code ? editAlias : undefined,
+        password: editPassword.trim() ? editPassword : undefined,
+        clear_password: clearPassword,
       });
       setEditLink(null);
       toast({ title: "Link updated", variant: "success" });
@@ -307,7 +314,14 @@ export default function MyLinksPage() {
                   {data.items.map((link) => (
                     <tr key={link.id} className="hover:bg-muted/30">
                       <td className="px-4 py-3 font-medium">
-                        {link.title || <span className="text-muted-foreground">Untitled</span>}
+                        <div className="flex items-center gap-1.5">
+                          <span>{link.title || <span className="text-muted-foreground">Untitled</span>}</span>
+                          {link.has_password && (
+                            <span title="Password protected">
+                              <Lock className="h-3.5 w-3.5 text-amber-600" />
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <a
@@ -497,6 +511,27 @@ export default function MyLinksPage() {
           <div className="space-y-1.5">
             <Label htmlFor="edit-alias">Short Code / Alias</Label>
             <Input id="edit-alias" value={editAlias} onChange={(e) => setEditAlias(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-password">Set / Replace Password (optional)</Label>
+            <Input
+              id="edit-password"
+              type="password"
+              placeholder={editLink?.has_password ? "Leave blank to keep existing password" : "Minimum 4 characters"}
+              value={editPassword}
+              disabled={clearPassword}
+              onChange={(e) => setEditPassword(e.target.value)}
+            />
+            {editLink?.has_password && (
+              <label className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={clearPassword}
+                  onChange={(e) => setClearPassword(e.target.checked)}
+                />
+                Remove existing password protection
+              </label>
+            )}
           </div>
           {editError && <p className="text-sm text-destructive">{editError}</p>}
           <div className="flex justify-end gap-2">

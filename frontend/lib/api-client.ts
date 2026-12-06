@@ -1,5 +1,7 @@
 import { clearAuthSession, getAccessToken, setAccessToken } from "@/lib/auth";
 import type {
+  AbuseReport,
+  AdminPlatformStats,
   ApiKey,
   ApiKeyCreated,
   BreakdownItem,
@@ -243,6 +245,8 @@ export const apiClient = {
       custom_alias?: string;
       expires_at?: string | null;
       clear_expiration?: boolean;
+      password?: string;
+      clear_password?: boolean;
       is_active?: boolean;
     }
   ): Promise<ShortUrl> {
@@ -315,5 +319,28 @@ export const apiClient = {
     const filename = match ? match[1] : `linkpulse-analytics-${id}.csv`;
     const blob = await resp.blob();
     return { blob, filename };
+  },
+
+  // Admin
+  getAdminStats(): Promise<AdminPlatformStats> {
+    return request<AdminPlatformStats>("/api/v1/admin/stats");
+  },
+  listAbuseReports(): Promise<AbuseReport[]> {
+    return request<AbuseReport[]>("/api/v1/admin/reports");
+  },
+  resolveAbuseReport(reportId: string, disableLink = true): Promise<AbuseReport> {
+    return request<AbuseReport>(
+      `/api/v1/admin/reports/${reportId}/resolve?disable_link=${disableLink ? "true" : "false"}`,
+      { method: "POST" }
+    );
+  },
+  adminDisableUrl(urlId: string): Promise<ShortUrl> {
+    return request<ShortUrl>(`/api/v1/admin/urls/${urlId}/disable`, { method: "POST" });
+  },
+  listAdminUsers(): Promise<User[]> {
+    return request<User[]>("/api/v1/admin/users");
+  },
+  toggleAdminUser(userId: string): Promise<User> {
+    return request<User>(`/api/v1/admin/users/${userId}/toggle`, { method: "POST" });
   },
 };

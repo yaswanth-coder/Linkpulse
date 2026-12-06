@@ -135,3 +135,25 @@ export interface CampaignAnalyticsItem {
   total_clicks: number;
   estimated_unique_visitors: number;
 }
+
+export interface AbuseReport {
+  id: string;
+  short_url_id: string;
+  short_code: string | null;
+  original_url: string | null;
+  reason: string;
+  reporter_email: string | null;
+  status: string;
+  created_at: string;
+}
+
+export interface AdminPlatformStats {
+  total_users: number;
+  active_users: number;
+  total_links: number;
+  active_links: number;
+  total_clicks: number;
+  pending_reports: number;
+  recent_reports_count: number;
+  generated_at: string;
+}

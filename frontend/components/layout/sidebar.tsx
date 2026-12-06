@@ -7,23 +7,30 @@ import {
   LayoutDashboard,
   Link2,
   LogOut,
+  Megaphone,
   PlusCircle,
   Settings,
+  ShieldAlert,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 
-const navItems = [
+const baseNavItems = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/dashboard/links", label: "My Links", icon: Link2 },
   { href: "/dashboard/links/new", label: "Create Link", icon: PlusCircle },
+  { href: "/dashboard/campaigns", label: "Campaigns", icon: Megaphone },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
+  const navItems =
+    user?.role === "admin"
+      ? [...baseNavItems, { href: "/dashboard/admin", label: "Admin", icon: ShieldAlert }]
+      : baseNavItems;
 
   return (
     <aside className="flex w-full flex-col border-b bg-card md:min-h-screen md:w-64 md:border-b-0 md:border-r">
